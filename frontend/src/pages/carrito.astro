@@ -1,0 +1,333 @@
+---
+import LayoutBase from '@/layouts/LayoutBase.astro';
+---
+
+<LayoutBase titulo="Carrito">
+  <div class="contenedor carrito-pagina">
+    <h1>Tu carrito</h1>
+    <div id="carrito" aria-live="polite" aria-busy="true">
+      <p class="estado-carga">Cargando carrito…</p>
+    </div>
+  </div>
+</LayoutBase>
+
+<script>
+  import { api, ApiError, mensajeDeError } from '@/lib/api';
+  import { cambiarCantidad, cambiarPresentacion, leerCarrito, quitar, quitarVarias } from '@/lib/carrito';
+  import { toast } from '@/lib/aviso';
+  import { cantidad as formatoCantidad, escaparHtml as e, soles } from '@/lib/formato';
+  import { urlImagen } from '@/lib/plantillas';
+  import type { AvisoStock, CarritoValidado, LineaCalculada, ProductoDetalle } from '@/lib/tipos';
+
+  const raiz = document.getElementById('carrito')!;
+
+  let ultimo: CarritoValidado | null = null;
+  let errorGeneral = '';
+  const erroresLinea = new Map<number, string>(); // id_presentacion → mensaje
+  const detalles = new Map<number, ProductoDetalle | null>(); // id_producto → ficha (null = no se pudo cargar)
+  let temporizador: number | undefined;
+  let solicitud = 0;
+
+  const bloqueVacio = `<div class="estado-vacio">
+    <p><strong>Tu carrito está vacío.</strong></p>
+    <a class="boton boton--primario" href="/catalogo">Ver catálogo</a>
+  </div>`;
+
+  function htmlAviso(a: AvisoStock): string {
+    const u = a.unidad_base ?? 'unidad';
+    return `Stock insuficiente de ${e(a.nombre)}: solicitaste ${formatoCantidad(a.solicitado, u)} y hay ${formatoCantidad(a.disponible, u)}. Puedes continuar y solicitar una cotización.`;
+  }
+
+  function htmlLinea(l: LineaCalculada, cantidadActual: number, avisos: AvisoStock[]): string {
+    const ficha = detalles.get(l.id_producto);
+    const pres = ficha?.presentaciones.find((p) => p.id_presentacion === l.id_presentacion);
+    const decimales = pres ? pres.admite_decimales : l.factor === 1 && l.unidad_base !== 'unidad';
+    const paso = decimales ? '0.001' : '1';
+    const minimo = decimales ? '0.001' : '1';
+
+    const opciones = ficha
+      ? ficha.presentaciones
+          .map(
+            (p) =>
+              `<option value="${p.id_presentacion}" ${p.id_presentacion === l.id_presentacion ? 'selected' : ''}>${e(p.nombre)} — ${soles(p.precio)}</option>`,
+          )
+          .join('')
+      : `<option value="${l.id_presentacion}" selected>${e(l.presentacion)}</option>`;
+
+    const avisosLinea = avisos.filter((a) => a.id_producto === l.id_producto);
+    const errorLin = erroresLinea.get(l.id_presentacion);
+
+    return `<li class="linea-carrito" data-linea="${l.id_presentacion}">
+      <img class="linea-carrito__imagen" src="${e(urlImagen(l.imagen))}" alt="" loading="lazy" width="72" height="72" />
+      <div class="linea-carrito__cuerpo">
+        <a class="linea-carrito__nombre" href="/producto?id=${l.id_producto}">${e(l.nombre)}</a>
+        <span class="texto-suave">Código ${e(l.codigo)}</span>
+        <div class="campo">
+          <label for="pres-${l.id_presentacion}">Unidad de venta</label>
+          <select id="pres-${l.id_presentacion}" data-accion="presentacion" ${ficha ? '' : 'disabled'}>${opciones}</select>
+        </div>
+        <div class="campo">
+          <label for="cant-${l.id_presentacion}">Cantidad</label>
+          <input id="cant-${l.id_presentacion}" data-accion="cantidad" type="number" min="${minimo}" step="${paso}" inputmode="decimal" value="${cantidadActual}" ${errorLin ? 'aria-invalid="true"' : ''} />
+          ${errorLin ? `<p class="campo__error" role="alert">${e(errorLin)}</p>` : ''}
+          <p class="campo__ayuda">Equivale a ${formatoCantidad(l.cantidad_base, l.unidad_base)}</p>
+        </div>
+        ${avisosLinea.map((a) => `<p class="aviso-stock" role="status">${htmlAviso(a)}</p>`).join('')}
+      </div>
+      <div class="linea-carrito__precio">
+        <span class="texto-suave">${soles(l.precio_unitario)} c/u</span>
+        <strong>${soles(l.subtotal)}</strong>
+        <button type="button" class="boton boton--secundario" data-accion="quitar" aria-label="Quitar ${e(l.nombre)} del carrito">Quitar</button>
+      </div>
+    </li>`;
+  }
+
+  function pintar() {
+    const activo = document.activeElement as HTMLElement | null;
+    const idFoco = activo?.id ?? '';
+
+    if (!ultimo) {
+      raiz.innerHTML = errorGeneral
+        ? `<p class="estado-error" role="alert">${e(errorGeneral)}</p><p><button type="button" class="boton boton--secundario" data-accion="reintentar">Reintentar</button></p>`
+        : '';
+      return;
+    }
+    const v = ultimo;
+    const actuales = new Map(leerCarrito().map((i) => [i.id_presentacion, i.cantidad]));
+    const hayErrores = erroresLinea.size > 0;
+
+    raiz.innerHTML = `
+      ${errorGeneral ? `<p class="estado-error" role="alert">${e(errorGeneral)}</p>` : ''}
+      <ul class="lista-carrito">
+        ${v.lineas.map((l) => htmlLinea(l, actuales.get(l.id_presentacion) ?? l.cantidad, v.avisos_stock)).join('')}
+      </ul>
+      <div class="panel resumen-carrito">
+        <p class="resumen-carrito__fila"><span>Subtotal</span><span>${soles(v.subtotal)}</span></p>
+        <p class="resumen-carrito__fila resumen-carrito__total"><span>Total</span><span>${soles(v.total)}</span></p>
+        <p class="texto-suave">Precios calculados por la tienda. Si aplicamos un descuento, lo verás en el seguimiento de tu pedido.</p>
+        ${hayErrores ? '<p class="campo__error" role="alert">Corrige las cantidades marcadas para continuar.</p>' : ''}
+        <a class="boton boton--primario boton--bloque ${hayErrores ? 'boton--inactivo' : ''}" href="/checkout" ${hayErrores ? 'aria-disabled="true" tabindex="-1"' : ''}>Continuar</a>
+        <a class="boton boton--secundario boton--bloque" href="/catalogo">Seguir comprando</a>
+      </div>`;
+
+    if (idFoco) {
+      const el = document.getElementById(idFoco) as HTMLInputElement | null;
+      el?.focus();
+    }
+  }
+
+  async function cargarFichas(idsProducto: number[]) {
+    const faltan = [...new Set(idsProducto)].filter((id) => !detalles.has(id));
+    if (faltan.length === 0) return;
+    await Promise.all(
+      faltan.map(async (id) => {
+        try {
+          detalles.set(id, await api.get<ProductoDetalle>(`/productos/${id}`));
+        } catch {
+          detalles.set(id, null);
+        }
+      }),
+    );
+  }
+
+  /** Pide al servidor precios y stock reales del carrito actual. */
+  async function revalidar(): Promise<void> {
+    const items = leerCarrito();
+    const id = ++solicitud;
+    if (items.length === 0) {
+      ultimo = null;
+      raiz.innerHTML = bloqueVacio;
+      raiz.setAttribute('aria-busy', 'false');
+      return;
+    }
+    try {
+      const v = await api.post<CarritoValidado>('/pedidos/validar', {
+        items: items.map((i) => ({ id_presentacion: i.id_presentacion, cantidad: i.cantidad })),
+      });
+      if (id !== solicitud) return;
+      ultimo = v;
+      errorGeneral = '';
+      erroresLinea.clear();
+      pintar();
+      // Las fichas (para el selector de presentación) llegan después sin bloquear el precio.
+      const faltan = v.lineas.some((l) => !detalles.has(l.id_producto));
+      if (faltan) {
+        await cargarFichas(v.lineas.map((l) => l.id_producto));
+        if (id === solicitud) pintar();
+      }
+    } catch (error) {
+      if (id !== solicitud) return;
+      await manejarErrorValidar(error);
+    } finally {
+      if (id === solicitud) raiz.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async function manejarErrorValidar(error: unknown): Promise<void> {
+    if (error instanceof ApiError && error.status === 400) {
+      const d = error.detalles as { presentaciones_no_disponibles?: unknown; id_presentacion?: unknown } | undefined;
+      const idsFuera = d?.presentaciones_no_disponibles;
+      if (Array.isArray(idsFuera) && idsFuera.every((x) => typeof x === 'number')) {
+        quitarVarias(idsFuera as number[]);
+        toast('Quitamos del carrito productos que ya no están disponibles.', 'info');
+        return revalidar();
+      }
+      if (typeof d?.id_presentacion === 'number') {
+        erroresLinea.set(d.id_presentacion, error.message);
+        errorGeneral = '';
+        if (ultimo) pintar();
+        else {
+          errorGeneral = error.message;
+          pintar();
+        }
+        return;
+      }
+    }
+    errorGeneral = mensajeDeError(error);
+    pintar();
+  }
+
+  function programarRevalidar() {
+    window.clearTimeout(temporizador);
+    temporizador = window.setTimeout(() => void revalidar(), 400);
+  }
+
+  const idDeLinea = (el: HTMLElement): number => Number(el.closest<HTMLElement>('[data-linea]')?.dataset.linea);
+
+  raiz.addEventListener('input', (ev) => {
+    const el = ev.target as HTMLInputElement;
+    if (el.dataset.accion !== 'cantidad') return;
+    const valor = Number(el.value);
+    if (!Number.isFinite(valor) || valor <= 0) return; // espera a que el usuario escriba un valor válido
+    erroresLinea.delete(idDeLinea(el));
+    cambiarCantidad(idDeLinea(el), valor);
+    programarRevalidar();
+  });
+
+  raiz.addEventListener('change', (ev) => {
+    const el = ev.target as HTMLSelectElement;
+    if (el.dataset.accion !== 'presentacion') return;
+    cambiarPresentacion(idDeLinea(el), Number(el.value));
+    erroresLinea.clear();
+    void revalidar();
+  });
+
+  raiz.addEventListener('click', (ev) => {
+    const boton = (ev.target as HTMLElement).closest<HTMLElement>('[data-accion]');
+    if (!boton) return;
+    if (boton.dataset.accion === 'quitar') {
+      quitar(idDeLinea(boton));
+      erroresLinea.clear();
+      void revalidar();
+    } else if (boton.dataset.accion === 'reintentar') {
+      void revalidar();
+    }
+  });
+
+  raiz.addEventListener('click', (ev) => {
+    const enlace = (ev.target as HTMLElement).closest<HTMLElement>('a[aria-disabled="true"]');
+    if (enlace) ev.preventDefault();
+  });
+
+  void revalidar();
+</script>
+
+<style>
+  .carrito-pagina {
+    padding-block: 1.5rem;
+  }
+
+  .carrito-pagina h1 {
+    margin-top: 0;
+  }
+
+  .carrito-pagina :global(.lista-carrito) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .carrito-pagina :global(.linea-carrito) {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: var(--color-superficie);
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio);
+  }
+
+  .carrito-pagina :global(.linea-carrito__imagen) {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    background: var(--color-fondo);
+    border-radius: 4px;
+  }
+
+  .carrito-pagina :global(.linea-carrito__cuerpo) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .carrito-pagina :global(.linea-carrito__nombre) {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .carrito-pagina :global(.linea-carrito__precio) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .carrito-pagina :global(.linea-carrito__precio strong) {
+    font-size: 1.1rem;
+  }
+
+  .carrito-pagina :global(.resumen-carrito) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .carrito-pagina :global(.resumen-carrito p) {
+    margin: 0;
+  }
+
+  .carrito-pagina :global(.resumen-carrito__fila) {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .carrito-pagina :global(.resumen-carrito__total) {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  .carrito-pagina :global(.boton--inactivo) {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  @media (min-width: 800px) {
+    .carrito-pagina :global(.linea-carrito) {
+      grid-template-columns: 72px minmax(0, 1fr) 190px;
+    }
+
+    .carrito-pagina :global(.linea-carrito__precio) {
+      grid-column: auto;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: flex-start;
+    }
+  }
+</style>

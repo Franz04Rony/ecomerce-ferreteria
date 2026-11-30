@@ -1,0 +1,90 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Dashboard">
+  <div id="contenido" aria-live="polite">
+    <p class="estado-carga">Cargando resumen…</p>
+  </div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { htmlTabla } from '@/lib/adminUi';
+  import { cantidad, escaparHtml as e, fecha, soles } from '@/lib/formato';
+  import { htmlBadgeEstado } from '@/lib/plantillas';
+  import type { Dashboard } from '@/lib/tipos';
+
+  const contenido = document.getElementById('contenido')!;
+
+  function tarjeta(etiqueta: string, valor: string, detalle = '', href = ''): string {
+    const cuerpo = `<span class="tarjeta-resumen__etiqueta">${e(etiqueta)}</span>
+      <span class="tarjeta-resumen__valor">${e(valor)}</span>
+      ${detalle ? `<span class="tarjeta-resumen__detalle">${e(detalle)}</span>` : ''}`;
+    return href
+      ? `<a class="tarjeta-resumen" href="${e(href)}">${cuerpo}</a>`
+      : `<div class="tarjeta-resumen">${cuerpo}</div>`;
+  }
+
+  const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+  function pintar(d: Dashboard) {
+    const tarjetas = [
+      tarjeta('Ventas de hoy', soles(d.ventas_hoy), plural(d.pedidos_hoy, 'pedido', 'pedidos')),
+      tarjeta('Ventas del mes', soles(d.ventas_mes), plural(d.pedidos_mes, 'pedido', 'pedidos')),
+      tarjeta(
+        'Pedidos pendientes',
+        String(d.pedidos_pendientes),
+        'Por confirmar',
+        '/admin/pedidos?estado=pendiente&tipo=pedido',
+      ),
+      tarjeta(
+        'Cotizaciones pendientes',
+        String(d.cotizaciones_pendientes),
+        'Por atender',
+        '/admin/pedidos?estado=pendiente&tipo=cotizacion',
+      ),
+    ].join('');
+
+    const alertas = d.alertas_stock.length
+      ? htmlTabla(
+          [{ titulo: 'Producto' }, { titulo: 'Stock', numerica: true }, { titulo: 'Mínimo', numerica: true }, { titulo: '' }],
+          d.alertas_stock.map((a) => [
+            { html: `<strong>${e(a.codigo)}</strong> ${e(a.nombre)}` },
+            cantidad(a.stock, a.unidad_base),
+            cantidad(a.stock_minimo, a.unidad_base),
+            { html: `<a href="/admin/inventario?id_producto=${a.id_producto}">Reponer</a>` },
+          ]),
+        )
+      : '<p class="estado-vacio">Ningún producto bajo el stock mínimo.</p>';
+
+    const ultimos = d.ultimos_pedidos.length
+      ? htmlTabla(
+          [{ titulo: 'Código' }, { titulo: 'Fecha' }, { titulo: 'Cliente' }, { titulo: 'Estado' }, { titulo: 'Total', numerica: true }],
+          d.ultimos_pedidos.map((p) => [
+            { html: `<a href="/admin/pedido?id=${p.id_pedido}">${e(p.codigo)}</a>${p.tipo === 'cotizacion' ? ' <small>(cotización)</small>' : ''}` },
+            fecha(p.fecha),
+            p.nombre_contacto,
+            { html: htmlBadgeEstado(p.estado) },
+            soles(p.total),
+          ]),
+        )
+      : '<p class="estado-vacio">Aún no hay pedidos.</p>';
+
+    contenido.innerHTML = `
+      <div class="tarjetas-resumen">${tarjetas}</div>
+      <h2 class="panel__titulo">Alertas de stock</h2>${alertas}
+      <h2 class="panel__titulo" style="margin-top: 1.5rem;">Últimos pedidos</h2>${ultimos}`;
+  }
+
+  async function cargar() {
+    try {
+      pintar(await api.get<Dashboard>('/admin/dashboard'));
+    } catch (error) {
+      contenido.innerHTML = `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+    }
+  }
+
+  alAdminListo(() => void cargar());
+</script>

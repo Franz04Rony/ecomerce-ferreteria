@@ -1,0 +1,36 @@
+---
+interface Props {
+  valor?: string;
+  compacto?: boolean;
+}
+
+const { valor = '', compacto = false } = Astro.props;
+---
+
+<form action="/catalogo" method="get" class:list={['buscador', { 'buscador--compacto': compacto }]} role="search">
+  <label for="buscador-q" class="visualmente-oculto">Buscar productos por nombre o código</label>
+  <input id="buscador-q" name="q" type="search" value={valor} placeholder="Busca por nombre o código…" maxlength="100" />
+  <button class="boton boton--primario" type="submit">Buscar</button>
+</form>
+
+<style>
+  .buscador {
+    display: flex;
+    gap: 0.5rem;
+    max-width: 560px;
+  }
+
+  .buscador input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid #aeb5bf;
+    border-radius: var(--radio);
+    font: inherit;
+  }
+
+  .buscador--compacto {
+    max-width: none;
+  }
+</style>

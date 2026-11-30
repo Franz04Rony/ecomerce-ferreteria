@@ -1,0 +1,504 @@
+---
+import LayoutBase from '@/layouts/LayoutBase.astro';
+---
+
+<LayoutBase titulo="Finalizar pedido">
+  <div class="contenedor checkout-pagina">
+    <h1 id="titulo-checkout">Finalizar pedido</h1>
+
+    <div id="estado-inicial" class="estado-carga" aria-live="polite">Cargando…</div>
+
+    <div id="vista-formulario" class="checkout" hidden>
+      <form id="form-checkout" novalidate>
+        <h2 class="titulo-seccion" style="margin-top: 0;">Tus datos</h2>
+
+        <div class="formulario-fila">
+          <div class="campo">
+            <label for="tipo_documento">Tipo de documento</label>
+            <select id="tipo_documento" name="tipo_documento" required>
+              <option value="DNI">DNI</option>
+              <option value="RUC">RUC</option>
+              <option value="CE">Carné de extranjería</option>
+            </select>
+            <p class="campo__error" id="error-tipo_documento" role="alert"></p>
+          </div>
+          <div class="campo">
+            <label for="numero_documento">Número de documento</label>
+            <input id="numero_documento" name="numero_documento" type="text" inputmode="numeric" autocomplete="off" maxlength="12" required />
+            <p class="campo__error" id="error-numero_documento" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="campo" id="campo-razon-social" hidden>
+          <label for="razon_social">Razón social</label>
+          <input id="razon_social" name="razon_social" type="text" maxlength="150" autocomplete="organization" />
+          <p class="campo__error" id="error-razon_social" role="alert"></p>
+        </div>
+
+        <div class="formulario-fila">
+          <div class="campo">
+            <label for="nombres" id="etiqueta-nombres">Nombres</label>
+            <input id="nombres" name="nombres" type="text" maxlength="100" autocomplete="given-name" required />
+            <p class="campo__error" id="error-nombres" role="alert"></p>
+          </div>
+          <div class="campo">
+            <label for="apellidos" id="etiqueta-apellidos">Apellidos</label>
+            <input id="apellidos" name="apellidos" type="text" maxlength="100" autocomplete="family-name" />
+            <p class="campo__error" id="error-apellidos" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="formulario-fila">
+          <div class="campo">
+            <label for="telefono">Teléfono / WhatsApp (9 dígitos)</label>
+            <input id="telefono" name="telefono" type="tel" inputmode="numeric" maxlength="9" autocomplete="tel-national" required />
+            <p class="campo__error" id="error-telefono" role="alert"></p>
+          </div>
+          <div class="campo">
+            <label for="correo">Correo (opcional)</label>
+            <input id="correo" name="correo" type="email" maxlength="120" autocomplete="email" />
+            <p class="campo__error" id="error-correo" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="formulario-fila">
+          <div class="campo">
+            <label for="direccion">Dirección de entrega</label>
+            <input id="direccion" name="direccion" type="text" maxlength="200" autocomplete="street-address" required />
+            <p class="campo__error" id="error-direccion" role="alert"></p>
+          </div>
+          <div class="campo">
+            <label for="distrito">Distrito</label>
+            <input id="distrito" name="distrito" type="text" maxlength="60" required />
+            <p class="campo__error" id="error-distrito" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="campo campo--check">
+          <input id="recordar" name="recordar" type="checkbox" checked />
+          <label for="recordar">Recordar mis datos en este dispositivo</label>
+        </div>
+
+        <h2 class="titulo-seccion">¿Qué deseas hacer?</h2>
+        <fieldset class="opciones-tipo">
+          <legend class="visualmente-oculto">Tipo de solicitud</legend>
+          <label class="opcion-tipo">
+            <input type="radio" name="tipo" value="pedido" checked />
+            <span><strong>Hacer pedido</strong><br /><small>Reserva el stock. Te contactaremos para coordinar pago y entrega.</small></span>
+          </label>
+          <label class="opcion-tipo">
+            <input type="radio" name="tipo" value="cotizacion" />
+            <span><strong>Solicitar cotización</strong><br /><small>No reserva stock. Útil si quieres una cantidad mayor a la disponible.</small></span>
+          </label>
+        </fieldset>
+        <p class="campo__error" id="error-tipo" role="alert"></p>
+
+        <div class="campo">
+          <label for="observaciones">Observaciones (opcional)</label>
+          <textarea id="observaciones" name="observaciones" maxlength="500"></textarea>
+          <p class="campo__ayuda">Máximo 500 caracteres.</p>
+          <p class="campo__error" id="error-observaciones" role="alert"></p>
+        </div>
+
+        <div id="mensaje-formulario" role="alert"></div>
+        <button class="boton boton--primario boton--bloque" type="submit" id="boton-enviar">Confirmar</button>
+      </form>
+
+      <aside class="panel checkout__resumen" aria-label="Resumen del pedido">
+        <h2 style="margin-top: 0;">Resumen</h2>
+        <div id="resumen" aria-live="polite"><p class="estado-carga">Calculando…</p></div>
+        <div id="avisos-stock"></div>
+        <p><a href="/carrito">← Volver al carrito</a></p>
+      </aside>
+    </div>
+
+    <div id="vista-exito" class="exito" hidden>
+      <div class="panel">
+        <h2 id="exito-titulo" style="margin-top: 0;">¡Listo! Recibimos tu solicitud</h2>
+        <p>Tu código es:</p>
+        <p class="exito__codigo" id="exito-codigo" tabindex="-1"></p>
+        <div class="exito__acciones">
+          <button type="button" class="boton boton--secundario" id="boton-copiar">Copiar código</button>
+          <a class="boton boton--primario" id="enlace-whatsapp" href="https://wa.me/" target="_blank" rel="noopener noreferrer">Enviar a mi WhatsApp</a>
+        </div>
+        <p id="mensaje-copiado" class="texto-suave" aria-live="polite"></p>
+        <p><strong>Guarda este código.</strong> Para consultar tu pedido necesitarás el código y tu DNI/RUC.</p>
+        <p>Total: <strong id="exito-total"></strong></p>
+        <p>
+          <a href="/seguimiento" id="enlace-seguimiento">Consultar mi pedido</a> ·
+          <a href="/catalogo">Seguir comprando</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</LayoutBase>
+
+<script>
+  import { api, ApiError, mensajeDeError } from '@/lib/api';
+  import { leerCarrito, quitarVarias, vaciar } from '@/lib/carrito';
+  import { conEnvio, limpiarErrores, mostrarErrores } from '@/lib/formularios';
+  import { cantidad as formatoCantidad, escaparHtml as e, soles } from '@/lib/formato';
+  import { guardarDatosCliente, leerDatosCliente, olvidarDatosCliente, registrarPedido } from '@/lib/misPedidos';
+  import type { AvisoStock, CarritoValidado, DatosCliente, NuevoPedido, PedidoCreado, TipoDocumento, TipoPedido } from '@/lib/tipos';
+
+  const estadoInicial = document.getElementById('estado-inicial')!;
+  const vistaForm = document.getElementById('vista-formulario')!;
+  const vistaExito = document.getElementById('vista-exito')!;
+  const form = document.getElementById('form-checkout') as HTMLFormElement;
+  const botonEnviar = document.getElementById('boton-enviar') as HTMLButtonElement;
+  const resumen = document.getElementById('resumen')!;
+  const contAvisos = document.getElementById('avisos-stock')!;
+  const mensajeForm = document.getElementById('mensaje-formulario')!;
+  const campoRazon = document.getElementById('campo-razon-social')!;
+
+  const campo = (nombre: string) => form.elements.namedItem(nombre) as HTMLInputElement;
+  const valor = (nombre: string) => campo(nombre).value.trim();
+
+  let validado: CarritoValidado | null = null;
+
+  // ---------- Tipo de documento ----------
+  function ajustarTipoDocumento() {
+    const tipo = valor('tipo_documento') as TipoDocumento;
+    const esRuc = tipo === 'RUC';
+    campoRazon.hidden = !esRuc;
+    campo('razon_social').required = esRuc;
+    campo('apellidos').required = !esRuc;
+    document.getElementById('etiqueta-nombres')!.textContent = esRuc ? 'Nombres del contacto' : 'Nombres';
+    document.getElementById('etiqueta-apellidos')!.textContent = esRuc ? 'Apellidos del contacto (opcional)' : 'Apellidos';
+    const num = campo('numero_documento');
+    num.maxLength = tipo === 'DNI' ? 8 : tipo === 'RUC' ? 11 : 12;
+    num.inputMode = tipo === 'CE' ? 'text' : 'numeric';
+  }
+
+  // ---------- Validación en el navegador (refleja las reglas del backend) ----------
+  function validar(): Record<string, string> {
+    const err: Record<string, string> = {};
+    const tipo = valor('tipo_documento') as TipoDocumento;
+    const doc = valor('numero_documento');
+    if (tipo === 'DNI' && !/^\d{8}$/.test(doc)) err.numero_documento = 'El DNI debe tener 8 dígitos.';
+    if (tipo === 'RUC' && !/^(10|15|17|20)\d{9}$/.test(doc))
+      err.numero_documento = 'El RUC debe tener 11 dígitos y empezar con 10, 15, 17 o 20.';
+    if (tipo === 'CE' && !/^[A-Za-z0-9]{8,12}$/.test(doc))
+      err.numero_documento = 'El carné de extranjería debe tener entre 8 y 12 caracteres.';
+    if (tipo === 'RUC' && !valor('razon_social')) err.razon_social = 'Ingresa la razón social.';
+    if (!valor('nombres')) err.nombres = 'Ingresa tus nombres.';
+    if (tipo !== 'RUC' && !valor('apellidos')) err.apellidos = 'Ingresa tus apellidos.';
+    if (!/^\d{9}$/.test(valor('telefono'))) err.telefono = 'El teléfono debe tener 9 dígitos.';
+    const correo = valor('correo');
+    if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) err.correo = 'Ingresa un correo válido.';
+    if (valor('direccion').length < 5) err.direccion = 'Ingresa la dirección (mínimo 5 caracteres).';
+    if (!valor('distrito')) err.distrito = 'Ingresa el distrito.';
+    if (valor('observaciones').length > 500) err.observaciones = 'Máximo 500 caracteres.';
+    return err;
+  }
+
+  // ---------- Resumen ----------
+  function htmlAvisos(avisos: AvisoStock[]): string {
+    if (avisos.length === 0) return '';
+    const lista = avisos
+      .map((a) => {
+        const u = a.unidad_base ?? 'unidad';
+        return `<li>${e(a.nombre)}: pediste ${formatoCantidad(a.solicitado, u)}, hay ${formatoCantidad(a.disponible, u)}.</li>`;
+      })
+      .join('');
+    return `<div class="aviso-stock" role="status"><strong>No hay stock suficiente para todo.</strong><ul>${lista}</ul>
+      <p>Puedes solicitar una cotización: no reserva stock.</p>
+      <button type="button" class="boton boton--secundario" id="boton-cotizacion">Cambiar a cotización</button></div>`;
+  }
+
+  function pintarResumen(v: CarritoValidado) {
+    resumen.innerHTML = `<ul class="resumen-lineas">${v.lineas
+      .map(
+        (l) =>
+          `<li><span>${e(l.nombre)}<br /><small class="texto-suave">${e(l.presentacion)} × ${l.cantidad}</small></span><strong>${soles(l.subtotal)}</strong></li>`,
+      )
+      .join('')}</ul>
+      <p class="resumen-total"><span>Total</span><span>${soles(v.total)}</span></p>`;
+    contAvisos.innerHTML = htmlAvisos(v.avisos_stock);
+  }
+
+  async function cargarResumen(): Promise<boolean> {
+    const items = leerCarrito();
+    if (items.length === 0) {
+      location.replace('/carrito');
+      return false;
+    }
+    try {
+      validado = await api.post<CarritoValidado>('/pedidos/validar', {
+        items: items.map((i) => ({ id_presentacion: i.id_presentacion, cantidad: i.cantidad })),
+      });
+      pintarResumen(validado);
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) {
+        const d = error.detalles as { presentaciones_no_disponibles?: unknown } | undefined;
+        const ids = d?.presentaciones_no_disponibles;
+        if (Array.isArray(ids) && ids.every((x) => typeof x === 'number')) {
+          quitarVarias(ids as number[]);
+          return cargarResumen();
+        }
+      }
+      resumen.innerHTML = `<p class="estado-error" role="alert">${e(mensajeDeError(error))}</p>
+        <p><a href="/carrito">Revisar el carrito</a></p>`;
+      botonEnviar.disabled = true;
+      return true;
+    }
+  }
+
+  // ---------- Prellenado ----------
+  function prellenar() {
+    const d = leerDatosCliente();
+    if (!d) return;
+    const poner = (nombre: string, v: string | undefined) => {
+      if (v) campo(nombre).value = v;
+    };
+    if (d.tipo_documento === 'DNI' || d.tipo_documento === 'RUC' || d.tipo_documento === 'CE') {
+      campo('tipo_documento').value = d.tipo_documento;
+    }
+    poner('numero_documento', d.numero_documento);
+    poner('razon_social', d.razon_social);
+    poner('nombres', d.nombres);
+    poner('apellidos', d.apellidos);
+    poner('telefono', d.telefono);
+    poner('correo', d.correo);
+    poner('direccion', d.direccion);
+    poner('distrito', d.distrito);
+  }
+
+  function armarCliente(): DatosCliente {
+    const tipo = valor('tipo_documento') as TipoDocumento;
+    const cliente: DatosCliente = {
+      tipo_documento: tipo,
+      numero_documento: valor('numero_documento').toUpperCase(),
+      nombres: valor('nombres'),
+      telefono: valor('telefono'),
+      direccion: valor('direccion'),
+      distrito: valor('distrito'),
+    };
+    if (valor('apellidos')) cliente.apellidos = valor('apellidos');
+    if (tipo === 'RUC') cliente.razon_social = valor('razon_social');
+    if (valor('correo')) cliente.correo = valor('correo');
+    return cliente;
+  }
+
+  const tipoElegido = (): TipoPedido =>
+    (form.querySelector<HTMLInputElement>('input[name="tipo"]:checked')?.value as TipoPedido) ?? 'pedido';
+
+  // ---------- Éxito ----------
+  function mostrarExito(creado: PedidoCreado, cliente: DatosCliente, recordar: boolean) {
+    const esCotizacion = creado.tipo === 'cotizacion';
+    document.getElementById('titulo-checkout')!.textContent = esCotizacion ? 'Cotización enviada' : 'Pedido enviado';
+    document.getElementById('exito-titulo')!.textContent = esCotizacion
+      ? '¡Listo! Recibimos tu solicitud de cotización'
+      : '¡Listo! Recibimos tu pedido';
+    const codigoEl = document.getElementById('exito-codigo')!;
+    codigoEl.textContent = creado.codigo;
+    document.getElementById('exito-total')!.textContent = soles(creado.total);
+
+    const enlace = `${location.origin}/seguimiento?codigo=${encodeURIComponent(creado.codigo)}`;
+    const texto = `Mi ${esCotizacion ? 'cotización' : 'pedido'} es ${creado.codigo}. Puedo consultarlo aquí: ${enlace}`;
+    (document.getElementById('enlace-whatsapp') as HTMLAnchorElement).href =
+      `https://wa.me/?text=${encodeURIComponent(texto)}`;
+    (document.getElementById('enlace-seguimiento') as HTMLAnchorElement).href =
+      `/seguimiento?codigo=${encodeURIComponent(creado.codigo)}`;
+
+    document.getElementById('boton-copiar')!.addEventListener('click', async () => {
+      const aviso = document.getElementById('mensaje-copiado')!;
+      try {
+        await navigator.clipboard.writeText(creado.codigo);
+        aviso.textContent = 'Código copiado.';
+      } catch {
+        // Alternativa: seleccionar el texto para copiarlo a mano
+        const rango = document.createRange();
+        rango.selectNodeContents(codigoEl);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(rango);
+        aviso.textContent = 'Código seleccionado: cópialo con Ctrl+C.';
+      }
+    });
+
+    vistaForm.hidden = true;
+    vistaExito.hidden = false;
+    codigoEl.focus();
+    window.scrollTo({ top: 0 });
+
+    // Después de crearlo: vaciar carrito y recordar el pedido en este dispositivo
+    vaciar();
+    // Hora local sin zona (igual que las fechas de la API): toISOString() daría UTC y se vería 5 h adelantada.
+    const ahoraLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    registrarPedido({ codigo: creado.codigo, fecha: ahoraLocal, total: creado.total });
+    if (recordar) guardarDatosCliente(cliente);
+    else olvidarDatosCliente();
+  }
+
+  // ---------- Envío ----------
+  function mostrarMensaje(texto: string) {
+    mensajeForm.innerHTML = texto ? `<p class="estado-error">${e(texto)}</p>` : '';
+  }
+
+  async function enviar() {
+    limpiarErrores(form);
+    mostrarMensaje('');
+    const errores = validar();
+    if (Object.keys(errores).length > 0) {
+      mostrarErrores(form, errores);
+      return;
+    }
+    const cliente = armarCliente();
+    const cuerpo: NuevoPedido = {
+      tipo: tipoElegido(),
+      cliente,
+      items: leerCarrito().map((i) => ({ id_presentacion: i.id_presentacion, cantidad: i.cantidad })),
+    };
+    if (valor('observaciones')) cuerpo.observaciones = valor('observaciones');
+
+    try {
+      const creado = await api.post<PedidoCreado>('/pedidos', cuerpo);
+      mostrarExito(creado, cliente, campo('recordar').checked);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) {
+        const sinCampo = mostrarErrores(form, error.detalles, 'cliente.');
+        mostrarMensaje(sinCampo.length ? `${error.message} ${sinCampo.join(' ')}` : error.message);
+      } else if (error instanceof ApiError && error.status === 409) {
+        const d = error.detalles as { avisos_stock?: AvisoStock[] } | undefined;
+        if (d?.avisos_stock && validado) {
+          validado = { ...validado, avisos_stock: d.avisos_stock };
+          contAvisos.innerHTML = htmlAvisos(d.avisos_stock);
+        }
+        mostrarMensaje(error.message);
+      } else {
+        mostrarMensaje(mensajeDeError(error));
+      }
+    }
+  }
+
+  // ---------- Eventos ----------
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(botonEnviar, enviar);
+  });
+
+  campo('tipo_documento').addEventListener('change', ajustarTipoDocumento);
+
+  contAvisos.addEventListener('click', (ev) => {
+    if ((ev.target as HTMLElement).id !== 'boton-cotizacion') return;
+    form.querySelector<HTMLInputElement>('input[name="tipo"][value="cotizacion"]')!.checked = true;
+    mostrarMensaje('');
+    form.querySelector<HTMLElement>('.opciones-tipo')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  async function iniciar() {
+    if (leerCarrito().length === 0) {
+      location.replace('/carrito');
+      return;
+    }
+    prellenar();
+    ajustarTipoDocumento();
+    const continuar = await cargarResumen();
+    if (!continuar) return;
+    estadoInicial.hidden = true;
+    vistaForm.hidden = false;
+  }
+
+  void iniciar();
+</script>
+
+<style>
+  .checkout-pagina {
+    padding-block: 1.5rem;
+  }
+
+  .checkout-pagina h1 {
+    margin-top: 0;
+  }
+
+  .checkout {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .opciones-tipo {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    border: 0;
+  }
+
+  .opcion-tipo {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio);
+    background: var(--color-superficie);
+    cursor: pointer;
+  }
+
+  .opcion-tipo:has(input:checked) {
+    border-color: var(--color-primario);
+    background: #eef3fa;
+  }
+
+  .opcion-tipo input {
+    width: 20px;
+    height: 20px;
+    margin-top: 0.15rem;
+  }
+
+  .checkout :global(.resumen-lineas) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .checkout :global(.resumen-lineas li) {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--color-borde);
+  }
+
+  .checkout :global(.resumen-total) {
+    display: flex;
+    justify-content: space-between;
+    margin: 0.75rem 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+
+  .checkout :global(.aviso-stock ul) {
+    margin: 0.25rem 0;
+    padding-left: 1.2rem;
+  }
+
+  .exito__codigo {
+    margin: 0.25rem 0 1rem;
+    font-size: clamp(1.8rem, 8vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: var(--color-primario);
+    overflow-wrap: anywhere;
+  }
+
+  .exito__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  @media (min-width: 900px) {
+    .checkout {
+      grid-template-columns: minmax(0, 1fr) 340px;
+      align-items: start;
+    }
+
+    .checkout__resumen {
+      position: sticky;
+      top: 1rem;
+    }
+  }
+</style>

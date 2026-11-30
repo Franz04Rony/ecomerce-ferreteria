@@ -1,0 +1,28 @@
+{
+  "_nota": "Ficha: Barras Redondas Lisas y Pulidas (Aceros Arequipa). Falta la tabla de DIÁMETROS y la PRESENTACIÓN (quedaron cortadas en la imagen): agregar los productos en 'productos' cuando se tengan.",
+  "categoria": {
+    "slug": "barras-redondas",
+    "nombre": "Barras redondas lisas",
+    "descripcion": "Barras de acero redondas lisas y pulidas para estructuras, rejas, ejes, pernos y mecanizado.",
+    "atributos": [
+      {
+        "nombre": "Diámetro",
+        "unidad": "mm",
+        "filtrable": true,
+        "orden": 1
+      },
+      {
+        "nombre": "Longitud",
+        "unidad": "m",
+        "filtrable": false,
+        "orden": 2
+      }
+    ]
+  },
+  "comunes": {
+    "descripcion": "Barra redonda lisa y pulida. Calidad SAE 1045: pernos y tuercas por recalcado en caliente o mecanizado, ejes, pines y pasadores. Calidad ASTM A36: estructuras metálicas, puertas, ventanas, rejas, cercos y barras de transferencia para pavimento rígido. También para recalcado y mecanizado.",
+    "marca": "Aceros Arequipa",
+    "norma": "SAE J403 (1045), ASTM A36, NTP 350.400"
+  },
+  "productos": []
+}

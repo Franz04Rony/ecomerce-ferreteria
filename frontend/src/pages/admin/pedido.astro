@@ -1,0 +1,226 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Pedido">
+  <p class="no-imprimir"><a href="/admin/pedidos">&larr; Volver a pedidos</a></p>
+  <div id="resultado" aria-live="polite">
+    <p class="estado-carga">Cargando pedido…</p>
+  </div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, ApiError, mensajeDeError } from '@/lib/api';
+  import { htmlTabla, manejarError, numeroONulo } from '@/lib/adminUi';
+  import { toast } from '@/lib/aviso';
+  import { ETIQUETA_ESTADO } from '@/lib/estados';
+  import { conEnvio } from '@/lib/formularios';
+  import { escaparHtml as e, fecha, soles } from '@/lib/formato';
+  import { confirmar } from '@/lib/modal';
+  import { htmlBadgeEstado, htmlLineaTiempo } from '@/lib/plantillas';
+  import type { AvisoStock, EstadoPedido, PedidoAdmin } from '@/lib/tipos';
+
+  const idParam = new URLSearchParams(location.search).get('id');
+  const idPedido = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null;
+  const resultado = document.getElementById('resultado')!;
+  let pedido: PedidoAdmin | null = null;
+
+  const dato = (etiqueta: string, valor: string | null | undefined) =>
+    `<dt>${e(etiqueta)}</dt><dd>${valor ? e(valor) : '<span class="texto-suave">—</span>'}</dd>`;
+
+  function pintar(p: PedidoAdmin) {
+    const c = p.cliente;
+    const nombreCliente = c.razon_social ?? [c.nombres, c.apellidos].filter(Boolean).join(' ');
+    const esCot = p.tipo === 'cotizacion';
+    document.title = `${p.codigo} | Panel`;
+
+    const lineas = htmlTabla(
+      [
+        { titulo: 'Descripción' },
+        { titulo: 'Cantidad', numerica: true },
+        { titulo: 'Cant. base', numerica: true },
+        { titulo: 'Precio unit.', numerica: true },
+        { titulo: 'Subtotal', numerica: true },
+      ],
+      p.lineas.map((l) => [l.descripcion, String(l.cantidad), String(l.cantidad_base), soles(l.precio_unitario), soles(l.subtotal)]),
+    );
+
+    const botonesEstado = p.estados_siguientes
+      .map((s) => {
+        const negativo = s === 'cancelado' || s === 'rechazado';
+        return `<button type="button" class="boton ${negativo ? 'boton--peligro' : 'boton--primario'}" data-estado="${s}">${e(ETIQUETA_ESTADO[s])}</button>`;
+      })
+      .join('');
+
+    const acciones =
+      p.estados_siguientes.length === 0
+        ? '<p class="texto-suave">Este pedido ya está finalizado: no admite más cambios.</p>'
+        : `<div class="campo">
+            <label for="comentario">Comentario (opcional)</label>
+            <input id="comentario" type="text" maxlength="200" />
+          </div>
+          <p class="texto-suave" style="margin-top: 0;">Pasar a:</p>
+          <div class="acciones-fila">${botonesEstado}</div>
+          <div id="avisos-estado" role="alert"></div>`;
+
+    const descuento =
+      p.estados_siguientes.length === 0
+        ? ''
+        : `<form id="form-descuento" class="no-imprimir" novalidate style="margin-top: 1rem;">
+            <div class="campo">
+              <label for="descuento">Descuento (S/, máximo ${e(soles(p.subtotal))})</label>
+              <input id="descuento" name="descuento" type="number" min="0" max="${p.subtotal}" step="0.01" inputmode="decimal" value="${p.descuento}" required />
+              <p class="campo__error" id="error-descuento" role="alert"></p>
+            </div>
+            <button class="boton boton--secundario" type="submit" id="boton-descuento">Aplicar descuento</button>
+          </form>`;
+
+    const historial = htmlTabla(
+      [{ titulo: 'Estado' }, { titulo: 'Fecha' }, { titulo: 'Usuario' }, { titulo: 'Comentario' }],
+      p.historial.map((h) => [{ html: htmlBadgeEstado(h.estado) }, fecha(h.fecha), h.usuario ?? 'Cliente', h.comentario ?? '']),
+    );
+
+    resultado.innerHTML = `
+      <div class="panel">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;">
+          <h2 class="panel__titulo" style="margin: 0;">${e(p.codigo)} · ${esCot ? 'Cotización' : 'Pedido'} ${htmlBadgeEstado(p.estado)}</h2>
+          <button type="button" class="boton boton--secundario boton--chico no-imprimir" id="boton-imprimir">Imprimir</button>
+        </div>
+        <p class="texto-suave">${e(fecha(p.fecha))}</p>
+      </div>
+
+      <div class="grilla-dos" style="margin-top: 1rem;">
+        <section class="panel">
+          <h3 class="panel__titulo">Cliente</h3>
+          <dl class="lista-datos">
+            ${dato('Nombre', nombreCliente)}
+            ${dato(c.tipo_documento, c.numero_documento)}
+            ${dato('Teléfono', c.telefono)}
+            ${dato('Correo', c.correo)}
+            ${dato('Distrito', c.distrito)}
+          </dl>
+        </section>
+        <section class="panel">
+          <h3 class="panel__titulo">Entrega y contacto</h3>
+          <dl class="lista-datos">
+            ${dato('Contacto', p.nombre_contacto)}
+            ${dato('Teléfono', p.telefono_contacto)}
+            ${dato('Dirección', p.direccion_entrega)}
+            ${dato('Observaciones', p.observaciones)}
+          </dl>
+        </section>
+      </div>
+
+      <h3 class="panel__titulo" style="margin-top: 1.5rem;">Productos</h3>
+      ${lineas}
+      <div class="panel" style="margin-top: 1rem; text-align: right;">
+        <p style="margin: 0;">Subtotal: <strong>${e(soles(p.subtotal))}</strong></p>
+        <p style="margin: 0;">Descuento: <strong>${e(soles(p.descuento))}</strong></p>
+        <p style="margin: 0; font-size: 1.2rem;">Total: <strong>${e(soles(p.total))}</strong></p>
+      </div>
+
+      <div class="grilla-dos no-imprimir" style="margin-top: 1rem;">
+        <section class="panel">
+          <h3 class="panel__titulo">Cambiar estado</h3>
+          ${acciones}
+          ${descuento}
+        </section>
+        <section class="panel">
+          <h3 class="panel__titulo">Seguimiento</h3>
+          ${htmlLineaTiempo(p.historial, p.estado)}
+        </section>
+      </div>
+
+      <h3 class="panel__titulo" style="margin-top: 1.5rem;">Historial</h3>
+      ${historial}`;
+  }
+
+  async function cargar() {
+    if (idPedido === null) {
+      resultado.innerHTML = '<p class="estado-vacio">Pedido no encontrado.</p>';
+      return;
+    }
+    try {
+      pedido = await api.get<PedidoAdmin>(`/admin/pedidos/${idPedido}`);
+      pintar(pedido);
+    } catch (error) {
+      const noExiste = error instanceof ApiError && error.status === 404;
+      resultado.innerHTML = noExiste
+        ? '<p class="estado-vacio">Pedido no encontrado.</p>'
+        : `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+    }
+  }
+
+  function mostrarFaltantes(avisos: AvisoStock[]) {
+    const caja = document.getElementById('avisos-estado');
+    if (!caja) return;
+    caja.innerHTML = `<div class="aviso-stock"><strong>Stock insuficiente:</strong><ul>${avisos
+      .map((a) => `<li>${e(a.nombre)}: se necesitan ${a.solicitado}, hay ${a.disponible}</li>`)
+      .join('')}</ul></div>`;
+  }
+
+  async function cambiarEstado(boton: HTMLButtonElement, estado: EstadoPedido) {
+    if ((estado === 'cancelado' || estado === 'rechazado') &&
+        !(await confirmar(`¿Marcar este pedido como ${ETIQUETA_ESTADO[estado].toLowerCase()}? Esta acción es definitiva.`, ETIQUETA_ESTADO[estado]))) {
+      return;
+    }
+    const comentario = (document.getElementById('comentario') as HTMLInputElement | null)?.value.trim() ?? '';
+    await conEnvio(boton, async () => {
+      try {
+        await api.patch(`/admin/pedidos/${idPedido}/estado`, { estado, ...(comentario ? { comentario } : {}) });
+        toast(`Estado: ${ETIQUETA_ESTADO[estado]}.`, 'exito');
+        await cargar();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          const d = error.detalles as { avisos_stock?: AvisoStock[] } | undefined;
+          if (d?.avisos_stock?.length) {
+            toast(error.message, 'error');
+            mostrarFaltantes(d.avisos_stock);
+            return;
+          }
+          toast(error.message, 'error');
+          await cargar(); // el estado cambió desde otra sesión
+          return;
+        }
+        manejarError(error);
+      }
+    });
+  }
+
+  resultado.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b || b.disabled) return;
+    if (b.id === 'boton-imprimir') window.print();
+    else if (b.dataset.estado) void cambiarEstado(b, b.dataset.estado as EstadoPedido);
+  });
+
+  resultado.addEventListener('submit', (ev) => {
+    const form = ev.target as HTMLFormElement;
+    if (form.id !== 'form-descuento') return;
+    ev.preventDefault();
+    const boton = document.getElementById('boton-descuento') as HTMLButtonElement;
+    void conEnvio(boton, async () => {
+      const errorCaja = document.getElementById('error-descuento')!;
+      errorCaja.textContent = '';
+      const valor = numeroONulo((form.elements.namedItem('descuento') as HTMLInputElement).value);
+      if (valor === null || Number.isNaN(valor) || valor < 0) {
+        errorCaja.textContent = 'Ingresa un monto válido (0 o más).';
+        return;
+      }
+      if (pedido && valor > pedido.subtotal) {
+        errorCaja.textContent = 'El descuento no puede superar el subtotal.';
+        return;
+      }
+      try {
+        await api.patch(`/admin/pedidos/${idPedido}/descuento`, { descuento: valor });
+        toast('Descuento aplicado.', 'exito');
+        await cargar();
+      } catch (error) {
+        manejarError(error, form);
+      }
+    });
+  });
+
+  alAdminListo(() => void cargar());
+</script>

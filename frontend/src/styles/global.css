@@ -1,0 +1,115 @@
+/* Variables, reset y estilos base. Ver .claude/docs/frontend.md §5 */
+
+:root {
+  --color-primario: #1f3a5f;
+  --color-primario-oscuro: #152a45;
+  --color-acento: #f28c28;
+  --color-fondo: #f4f5f7;
+  --color-superficie: #ffffff;
+  --color-texto: #1c1f23;
+  --color-texto-suave: #5b6470;
+  --color-borde: #d9dde3;
+  --color-exito: #2e7d32;
+  --color-alerta: #b26a00;
+  --color-error: #c62828;
+
+  --radio: 8px;
+  --espacio: 1rem;
+  --ancho-max: 1200px;
+  --fuente: system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--fuente);
+  line-height: 1.5;
+  color: var(--color-texto);
+  background: var(--color-fondo);
+}
+
+main {
+  flex: 1;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+a {
+  color: var(--color-primario);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-acento);
+  outline-offset: 2px;
+}
+
+.contenedor {
+  width: 100%;
+  max-width: var(--ancho-max);
+  margin-inline: auto;
+  padding-inline: var(--espacio);
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: var(--radio);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.boton--primario {
+  background: var(--color-acento);
+  color: #1c1f23;
+}
+
+.boton--primario:hover {
+  filter: brightness(0.95);
+}
+
+.boton--secundario {
+  background: var(--color-superficie);
+  color: var(--color-primario);
+  border: 2px solid var(--color-primario);
+}
+
+.boton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Los componentes con display propio no deben anular el atributo hidden */
+[hidden] {
+  display: none !important;
+}

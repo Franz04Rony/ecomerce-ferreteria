@@ -1,0 +1,264 @@
+---
+import LayoutBase from '@/layouts/LayoutBase.astro';
+---
+
+<LayoutBase titulo="Producto">
+  <div class="contenedor producto-pagina">
+    <p><a href="/catalogo">← Volver al catálogo</a></p>
+    <div id="ficha" aria-live="polite" aria-busy="true">
+      <p class="estado-carga">Cargando producto…</p>
+    </div>
+  </div>
+</LayoutBase>
+
+<script>
+  import { api, ApiError, mensajeDeError } from '@/lib/api';
+  import { agregar } from '@/lib/carrito';
+  import { toast } from '@/lib/aviso';
+  import { cantidad, escaparHtml as e, soles } from '@/lib/formato';
+  import { htmlBadgeStock, urlImagen } from '@/lib/plantillas';
+  import { NOMBRE } from '@/lib/negocio';
+  import type { Presentacion, ProductoDetalle } from '@/lib/tipos';
+
+  const ficha = document.getElementById('ficha')!;
+
+  function noEncontrado() {
+    document.title = 'Producto no encontrado';
+    ficha.innerHTML = `<div class="estado-vacio">
+      <p><strong>Producto no encontrado</strong></p>
+      <p>Puede que ya no esté disponible o que el enlace sea incorrecto.</p>
+      <a class="boton boton--primario" href="/catalogo">Ir al catálogo</a>
+    </div>`;
+  }
+
+  function textoStock(p: ProductoDetalle, pres: Presentacion): string {
+    if (p.stock <= 0) return 'Agotado: puedes agregarlo para solicitar una cotización.';
+    if (pres.factor === 1) return `Disponible: ${cantidad(p.stock, p.unidad_base)}`;
+    const enteras = Math.floor(p.stock / pres.factor);
+    if (enteras < 1) return `Stock insuficiente para una ${pres.nombre} (hay ${cantidad(p.stock, p.unidad_base)}).`;
+    return `Disponible: ${enteras} × ${pres.nombre} (${cantidad(enteras * pres.factor, p.unidad_base)})`;
+  }
+
+  function pintar(p: ProductoDetalle) {
+    document.title = `${p.nombre} | ${NOMBRE}`;
+    const predeterminada = p.presentaciones.find((x) => x.es_predeterminada) ?? p.presentaciones[0];
+
+    const filasEspec: string[] = [];
+    if (p.marca) filasEspec.push(`<tr><th scope="row">Marca</th><td>${e(p.marca)}</td></tr>`);
+    if (p.material) filasEspec.push(`<tr><th scope="row">Material</th><td>${e(p.material)}</td></tr>`);
+    if (p.norma) filasEspec.push(`<tr><th scope="row">Norma</th><td>${e(p.norma)}</td></tr>`);
+    if (p.peso_kg !== null) filasEspec.push(`<tr><th scope="row">Peso</th><td>${p.peso_kg} kg</td></tr>`);
+    for (const a of p.atributos) {
+      filasEspec.push(
+        `<tr><th scope="row">${e(a.nombre)}</th><td>${a.valor}${a.unidad ? ' ' + e(a.unidad) : ''}</td></tr>`,
+      );
+    }
+
+    const radios = p.presentaciones
+      .map(
+        (x) => `<label class="presentacion">
+          <input type="radio" name="presentacion" value="${x.id_presentacion}" ${x.id_presentacion === predeterminada?.id_presentacion ? 'checked' : ''} />
+          <span class="presentacion__nombre">${e(x.nombre)}</span>
+          <span class="presentacion__precio">${soles(x.precio)}</span>
+        </label>`,
+      )
+      .join('');
+
+    const sinPresentaciones = p.presentaciones.length === 0;
+
+    ficha.innerHTML = `
+      <div class="producto">
+        <img class="producto__imagen" src="${e(urlImagen(p.imagen))}" alt="${e(p.nombre)}" width="480" height="480" />
+        <div class="producto__datos">
+          <p class="texto-suave">${e(p.categoria)} · Código ${e(p.codigo)}</p>
+          <h1>${e(p.nombre)}</h1>
+          ${htmlBadgeStock(p.stock, p.stock_minimo)}
+          ${p.descripcion ? `<p>${e(p.descripcion)}</p>` : ''}
+          ${
+            sinPresentaciones
+              ? '<p class="estado-vacio">Este producto no tiene presentaciones de venta disponibles.</p>'
+              : `<form id="form-agregar" class="panel" novalidate>
+                  <fieldset class="presentaciones">
+                    <legend>Unidad de venta</legend>
+                    ${radios}
+                  </fieldset>
+                  <div class="campo">
+                    <label for="cantidad">Cantidad</label>
+                    <input id="cantidad" name="cantidad" type="number" value="1" min="1" step="1" inputmode="decimal" required />
+                    <p class="campo__ayuda" id="ayuda-cantidad"></p>
+                    <p class="campo__error" id="error-cantidad" role="alert"></p>
+                  </div>
+                  <p id="texto-stock" class="texto-suave"></p>
+                  <button class="boton boton--primario boton--bloque" type="submit" id="boton-agregar">Agregar al carrito</button>
+                </form>`
+          }
+        </div>
+      </div>
+      ${
+        filasEspec.length
+          ? `<h2 class="titulo-seccion">Especificaciones técnicas</h2>
+             <div class="tabla-contenedor"><table class="tabla"><tbody>${filasEspec.join('')}</tbody></table></div>`
+          : ''
+      }`;
+    ficha.setAttribute('aria-busy', 'false');
+
+    if (sinPresentaciones) return;
+    activarFormulario(p);
+  }
+
+  function activarFormulario(p: ProductoDetalle) {
+    const form = document.getElementById('form-agregar') as HTMLFormElement;
+    const entrada = document.getElementById('cantidad') as HTMLInputElement;
+    const ayuda = document.getElementById('ayuda-cantidad')!;
+    const error = document.getElementById('error-cantidad')!;
+    const textoStockEl = document.getElementById('texto-stock')!;
+    const boton = document.getElementById('boton-agregar') as HTMLButtonElement;
+
+    const elegida = (): Presentacion => {
+      const id = Number((form.elements.namedItem('presentacion') as RadioNodeList).value);
+      return p.presentaciones.find((x) => x.id_presentacion === id) ?? p.presentaciones[0]!;
+    };
+
+    function actualizar() {
+      const pres = elegida();
+      if (pres.admite_decimales) {
+        entrada.step = '0.001';
+        entrada.min = '0.001';
+        ayuda.textContent = 'Admite decimales (por ejemplo 2.5).';
+      } else {
+        entrada.step = '1';
+        entrada.min = '1';
+        ayuda.textContent = 'Solo cantidades enteras.';
+        if (!Number.isInteger(Number(entrada.value))) entrada.value = String(Math.max(1, Math.round(Number(entrada.value) || 1)));
+      }
+      textoStockEl.textContent = textoStock(p, pres);
+      boton.textContent = p.stock <= 0 ? 'Agregar para cotizar' : 'Agregar al carrito';
+      error.textContent = '';
+    }
+
+    form.addEventListener('change', (ev) => {
+      if ((ev.target as HTMLInputElement).name === 'presentacion') actualizar();
+    });
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const pres = elegida();
+      const valor = Number(entrada.value);
+      if (!Number.isFinite(valor) || valor <= 0) {
+        error.textContent = 'Ingresa una cantidad mayor a cero.';
+        entrada.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      if (!pres.admite_decimales && !Number.isInteger(valor)) {
+        error.textContent = 'Esta presentación solo admite cantidades enteras.';
+        entrada.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      entrada.removeAttribute('aria-invalid');
+      error.textContent = '';
+      agregar({ id_producto: p.id_producto, id_presentacion: pres.id_presentacion, cantidad: valor });
+      toast('Agregado al carrito.', 'exito', { texto: 'Ver carrito', href: '/carrito' });
+    });
+
+    actualizar();
+  }
+
+  async function cargarProducto() {
+    const crudo = new URLSearchParams(location.search).get('id') ?? '';
+    if (!/^\d+$/.test(crudo)) {
+      noEncontrado();
+      ficha.setAttribute('aria-busy', 'false');
+      return;
+    }
+    try {
+      pintar(await api.get<ProductoDetalle>(`/productos/${crudo}`));
+    } catch (error) {
+      ficha.setAttribute('aria-busy', 'false');
+      if (error instanceof ApiError && error.status === 404) {
+        noEncontrado();
+      } else {
+        ficha.innerHTML = `<p class="estado-error" role="alert">No se pudo cargar el producto: ${e(mensajeDeError(error))}</p>`;
+      }
+    }
+  }
+
+  void cargarProducto();
+</script>
+
+<style>
+  .producto-pagina {
+    padding-block: 1.25rem;
+  }
+
+  /* Contenido generado por JS: se estiliza con :global */
+  .producto-pagina :global(.producto) {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .producto-pagina :global(.producto__imagen) {
+    width: 100%;
+    max-width: 480px;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: #fff;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio);
+  }
+
+  .producto-pagina :global(.producto__datos h1) {
+    margin: 0.25rem 0 0.5rem;
+    font-size: clamp(1.3rem, 4vw, 1.8rem);
+    overflow-wrap: anywhere;
+  }
+
+  .producto-pagina :global(.presentaciones) {
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+  }
+
+  .producto-pagina :global(.presentaciones legend) {
+    padding: 0;
+    margin-bottom: 0.4rem;
+    font-weight: 700;
+  }
+
+  .producto-pagina :global(.presentacion) {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    padding: 0.4rem 0.75rem;
+    margin-bottom: 0.4rem;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio);
+    cursor: pointer;
+  }
+
+  .producto-pagina :global(.presentacion:has(input:checked)) {
+    border-color: var(--color-primario);
+    background: #eef3fa;
+  }
+
+  .producto-pagina :global(.presentacion input) {
+    width: 20px;
+    height: 20px;
+  }
+
+  .producto-pagina :global(.presentacion__nombre) {
+    flex: 1;
+  }
+
+  .producto-pagina :global(.presentacion__precio) {
+    font-weight: 700;
+    color: var(--color-alerta);
+  }
+
+  @media (min-width: 700px) {
+    .producto-pagina :global(.producto) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+</style>

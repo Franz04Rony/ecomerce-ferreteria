@@ -1,0 +1,175 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Productos">
+  <form id="form-filtros" class="barra-herramientas" novalidate>
+    <div class="campo">
+      <label for="f-q">Buscar</label>
+      <input id="f-q" name="q" type="search" maxlength="100" placeholder="Nombre o código" />
+    </div>
+    <div class="campo">
+      <label for="f-categoria">Categoría</label>
+      <select id="f-categoria" name="id_categoria">
+        <option value="">Todas</option>
+      </select>
+    </div>
+    <div class="campo">
+      <label for="f-activo">Estado</label>
+      <select id="f-activo" name="activo">
+        <option value="">Todos</option>
+        <option value="1">Activos</option>
+        <option value="0">Inactivos</option>
+      </select>
+    </div>
+    <div class="campo campo--check">
+      <input id="f-stock-bajo" name="stock_bajo" type="checkbox" value="1" />
+      <label for="f-stock-bajo">Solo stock bajo</label>
+    </div>
+    <button class="boton boton--secundario" type="submit">Filtrar</button>
+    <a class="boton boton--primario" href="/admin/producto">Nuevo producto</a>
+  </form>
+
+  <p id="resumen" class="texto-suave" aria-live="polite"></p>
+  <div id="resultados" aria-live="polite" aria-busy="true">
+    <p class="estado-carga">Cargando productos…</p>
+  </div>
+  <div id="paginacion"></div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escribirParams, htmlTabla, leerParams, manejarError, queryString } from '@/lib/adminUi';
+  import { confirmar } from '@/lib/modal';
+  import { toast } from '@/lib/aviso';
+  import { cantidad, escaparHtml as e, soles } from '@/lib/formato';
+  import { htmlBadgeStock, htmlPaginacion, urlImagen } from '@/lib/plantillas';
+  import type { CategoriaAdmin, ListaItems, Paginado, ProductoResumen } from '@/lib/tipos';
+
+  const POR_PAGINA = 20;
+  const form = document.getElementById('form-filtros') as HTMLFormElement;
+  const resultados = document.getElementById('resultados')!;
+  const resumen = document.getElementById('resumen')!;
+  const paginacion = document.getElementById('paginacion')!;
+  let pagina = 1;
+
+  function filtros() {
+    const d = new FormData(form);
+    return {
+      q: String(d.get('q') ?? '').trim(),
+      id_categoria: String(d.get('id_categoria') ?? ''),
+      activo: String(d.get('activo') ?? ''),
+      stock_bajo: d.get('stock_bajo') ? '1' : '',
+    };
+  }
+
+  async function cargar() {
+    resultados.setAttribute('aria-busy', 'true');
+    resultados.innerHTML = '<p class="estado-carga">Cargando productos…</p>';
+    const f = filtros();
+    escribirParams({ ...f, pagina: pagina > 1 ? pagina : '' });
+    try {
+      const r = await api.get<Paginado<ProductoResumen>>(
+        `/admin/productos${queryString({ ...f, pagina, por_pagina: POR_PAGINA })}`,
+      );
+      resumen.textContent = `${r.total} ${r.total === 1 ? 'producto' : 'productos'}`;
+      if (r.items.length === 0) {
+        resultados.innerHTML = '<p class="estado-vacio">No hay productos con esos filtros.</p>';
+        paginacion.innerHTML = '';
+      } else {
+        resultados.innerHTML = htmlTabla(
+          [
+            { titulo: 'Foto' },
+            { titulo: 'Código' },
+            { titulo: 'Nombre' },
+            { titulo: 'Categoría' },
+            { titulo: 'Precio desde', numerica: true },
+            { titulo: 'Stock' },
+            { titulo: 'Estado' },
+            { titulo: 'Acciones' },
+          ],
+          r.items.map((p) => [
+            { html: `<img class="miniatura" src="${e(urlImagen(p.imagen))}" alt="" loading="lazy" width="44" height="44" />` },
+            p.codigo,
+            p.nombre,
+            p.categoria,
+            soles(p.precio_desde),
+            { html: `${e(cantidad(p.stock, p.unidad_base))}<br />${htmlBadgeStock(p.stock, p.stock_minimo)}` },
+            { html: p.activo === false ? '<span class="badge badge--gris">Inactivo</span>' : '<span class="badge badge--exito">Activo</span>' },
+            {
+              html: `<div class="acciones-fila">
+                <a class="boton boton--secundario boton--chico" href="/admin/producto?id=${p.id_producto}">Editar</a>
+                ${
+                  p.activo === false
+                    ? ''
+                    : `<button type="button" class="boton boton--secundario boton--chico" data-desactivar="${p.id_producto}" data-nombre="${e(p.nombre)}">Desactivar</button>`
+                }
+              </div>`,
+            },
+          ]),
+        );
+        paginacion.innerHTML = htmlPaginacion(r.pagina, r.total, r.por_pagina);
+      }
+    } catch (error) {
+      resumen.textContent = '';
+      resultados.innerHTML = `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+      paginacion.innerHTML = '';
+    } finally {
+      resultados.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    pagina = 1;
+    void cargar();
+  });
+
+  paginacion.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-pagina]');
+    if (!b || b.disabled) return;
+    pagina = Number(b.dataset.pagina);
+    void cargar();
+    window.scrollTo({ top: 0 });
+  });
+
+  resultados.addEventListener('click', async (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-desactivar]');
+    if (!b || b.disabled) return;
+    const ok = await confirmar(
+      `¿Desactivar "${b.dataset.nombre}"? Dejará de verse en la tienda, pero se conserva en los pedidos anteriores.`,
+      'Desactivar',
+    );
+    if (!ok) return;
+    b.disabled = true;
+    try {
+      await api.delete(`/admin/productos/${b.dataset.desactivar}`);
+      toast('Producto desactivado.', 'exito');
+      await cargar();
+    } catch (error) {
+      b.disabled = false;
+      manejarError(error);
+    }
+  });
+
+  async function iniciar() {
+    // Categorías para el filtro (si fallan, el listado funciona igual).
+    try {
+      const cats = await api.get<ListaItems<CategoriaAdmin>>('/admin/categorias');
+      const select = form.elements.namedItem('id_categoria') as HTMLSelectElement;
+      for (const c of cats.items) select.append(new Option(c.nombre, String(c.id_categoria)));
+    } catch {
+      /* se ignora */
+    }
+    const p = leerParams();
+    (form.elements.namedItem('q') as HTMLInputElement).value = p.q ?? '';
+    (form.elements.namedItem('id_categoria') as HTMLSelectElement).value = p.id_categoria ?? '';
+    (form.elements.namedItem('activo') as HTMLSelectElement).value = p.activo ?? '';
+    (form.elements.namedItem('stock_bajo') as HTMLInputElement).checked = p.stock_bajo === '1';
+    pagina = Math.max(1, Number(p.pagina) || 1);
+    await cargar();
+  }
+
+  alAdminListo(() => void iniciar());
+</script>

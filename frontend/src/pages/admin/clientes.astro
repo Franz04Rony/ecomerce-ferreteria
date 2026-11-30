@@ -1,0 +1,150 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Clientes">
+  <form id="form-filtros" class="barra-herramientas" novalidate>
+    <div class="campo">
+      <label for="f-q">Buscar</label>
+      <input id="f-q" name="q" type="search" maxlength="100" placeholder="Documento, nombre o razón social" />
+    </div>
+    <button class="boton boton--secundario" type="submit">Buscar</button>
+  </form>
+
+  <p id="resumen" class="texto-suave" aria-live="polite"></p>
+  <div id="resultados" aria-live="polite" aria-busy="true">
+    <p class="estado-carga">Cargando clientes…</p>
+  </div>
+  <div id="paginacion"></div>
+
+  <dialog id="dialogo-cliente" class="dialogo" aria-labelledby="dialogo-titulo">
+    <div id="dialogo-contenido"></div>
+    <div class="acciones-fila" style="margin-top: 1rem;">
+      <button type="button" class="boton boton--secundario" id="cerrar-dialogo">Cerrar</button>
+    </div>
+  </dialog>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escribirParams, htmlTabla, leerParams, manejarError, queryString } from '@/lib/adminUi';
+  import { escaparHtml as e, fecha, soles } from '@/lib/formato';
+  import { htmlBadgeEstado, htmlPaginacion } from '@/lib/plantillas';
+  import type { Cliente, ClienteDetalle, ClienteFila, Paginado } from '@/lib/tipos';
+
+  const POR_PAGINA = 20;
+  const form = document.getElementById('form-filtros') as HTMLFormElement;
+  const resultados = document.getElementById('resultados')!;
+  const resumen = document.getElementById('resumen')!;
+  const paginacion = document.getElementById('paginacion')!;
+  const dialogo = document.getElementById('dialogo-cliente') as HTMLDialogElement;
+  const dialogoContenido = document.getElementById('dialogo-contenido')!;
+  let pagina = 1;
+
+  const nombreDe = (c: Pick<Cliente, 'razon_social' | 'nombres' | 'apellidos'>) =>
+    c.razon_social ?? [c.nombres, c.apellidos].filter(Boolean).join(' ');
+
+  async function cargar() {
+    resultados.setAttribute('aria-busy', 'true');
+    resultados.innerHTML = '<p class="estado-carga">Cargando clientes…</p>';
+    const q = (form.elements.namedItem('q') as HTMLInputElement).value.trim();
+    escribirParams({ q, pagina: pagina > 1 ? pagina : '' });
+    try {
+      const r = await api.get<Paginado<ClienteFila>>(`/admin/clientes${queryString({ q, pagina, por_pagina: POR_PAGINA })}`);
+      resumen.textContent = `${r.total} ${r.total === 1 ? 'cliente' : 'clientes'}`;
+      if (r.items.length === 0) {
+        resultados.innerHTML = '<p class="estado-vacio">No se encontraron clientes.</p>';
+        paginacion.innerHTML = '';
+      } else {
+        resultados.innerHTML = htmlTabla(
+          [
+            { titulo: 'Documento' },
+            { titulo: 'Cliente' },
+            { titulo: 'Teléfono' },
+            { titulo: 'Pedidos', numerica: true },
+            { titulo: 'Total comprado', numerica: true },
+            { titulo: 'Último pedido' },
+            { titulo: '' },
+          ],
+          r.items.map((c) => [
+            `${c.tipo_documento} ${c.numero_documento}`,
+            nombreDe(c),
+            c.telefono,
+            String(c.total_pedidos),
+            soles(c.total_comprado),
+            c.ultimo_pedido ? fecha(c.ultimo_pedido) : '—',
+            { html: `<button type="button" class="boton boton--secundario boton--chico" data-cliente="${c.id_cliente}">Ver</button>` },
+          ]),
+        );
+        paginacion.innerHTML = htmlPaginacion(r.pagina, r.total, r.por_pagina);
+      }
+    } catch (error) {
+      resumen.textContent = '';
+      resultados.innerHTML = `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+      paginacion.innerHTML = '';
+    } finally {
+      resultados.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async function verCliente(id: number, boton: HTMLButtonElement) {
+    boton.disabled = true;
+    try {
+      const c = await api.get<ClienteDetalle>(`/admin/clientes/${id}`);
+      const dato = (t: string, v: string | null) => `<dt>${e(t)}</dt><dd>${v ? e(v) : '—'}</dd>`;
+      const pedidos = c.pedidos.length
+        ? htmlTabla(
+            [{ titulo: 'Código' }, { titulo: 'Fecha' }, { titulo: 'Estado' }, { titulo: 'Total', numerica: true }],
+            c.pedidos.map((p) => [
+              { html: `<a href="/admin/pedido?id=${p.id_pedido}">${e(p.codigo)}</a>${p.tipo === 'cotizacion' ? ' <small>(cotización)</small>' : ''}` },
+              fecha(p.fecha),
+              { html: htmlBadgeEstado(p.estado) },
+              soles(p.total),
+            ]),
+          )
+        : '<p class="estado-vacio">Sin pedidos.</p>';
+      dialogoContenido.innerHTML = `
+        <h2 id="dialogo-titulo" class="panel__titulo">${e(nombreDe(c))}</h2>
+        <dl class="lista-datos">
+          ${dato(c.tipo_documento, c.numero_documento)}
+          ${dato('Teléfono', c.telefono)}
+          ${dato('Correo', c.correo)}
+          ${dato('Dirección', c.direccion)}
+          ${dato('Distrito', c.distrito)}
+          ${dato('Registrado', fecha(c.creado_en))}
+        </dl>
+        <h3 class="panel__titulo" style="margin-top: 1rem;">Pedidos</h3>${pedidos}`;
+      dialogo.showModal();
+    } catch (error) {
+      manejarError(error);
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  resultados.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-cliente]');
+    if (b && !b.disabled) void verCliente(Number(b.dataset.cliente), b);
+  });
+  document.getElementById('cerrar-dialogo')!.addEventListener('click', () => dialogo.close());
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    pagina = 1;
+    void cargar();
+  });
+  paginacion.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-pagina]');
+    if (!b || b.disabled) return;
+    pagina = Number(b.dataset.pagina);
+    void cargar();
+  });
+
+  alAdminListo(() => {
+    const p = leerParams();
+    (form.elements.namedItem('q') as HTMLInputElement).value = p.q ?? '';
+    pagina = Math.max(1, Number(p.pagina) || 1);
+    void cargar();
+  });
+</script>

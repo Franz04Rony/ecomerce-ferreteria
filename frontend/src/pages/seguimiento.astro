@@ -1,0 +1,205 @@
+---
+import LayoutBase from '@/layouts/LayoutBase.astro';
+---
+
+<LayoutBase titulo="Consultar pedido">
+  <div class="contenedor seguimiento-pagina">
+    <h1>Consultar mi pedido</h1>
+    <p>Ingresa el código que recibiste al hacer tu pedido y el DNI, RUC o carné con el que lo hiciste.</p>
+
+    <div id="recientes" class="panel" hidden>
+      <h2 style="margin-top: 0; font-size: 1.05rem;">Tus pedidos recientes en este equipo</h2>
+      <ul id="lista-recientes" class="recientes"></ul>
+    </div>
+
+    <form id="form-consulta" class="panel" novalidate>
+      <div class="formulario-fila">
+        <div class="campo">
+          <label for="codigo">Código del pedido</label>
+          <input id="codigo" name="codigo" type="text" maxlength="12" autocomplete="off" placeholder="PED-7K3Q9X" required style="text-transform: uppercase;" />
+          <p class="campo__error" id="error-codigo" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="numero_documento">DNI, RUC o carné de extranjería</label>
+          <input id="numero_documento" name="numero_documento" type="text" maxlength="12" autocomplete="off" required />
+          <p class="campo__error" id="error-numero_documento" role="alert"></p>
+        </div>
+      </div>
+      <button class="boton boton--primario" type="submit" id="boton-consultar">Consultar</button>
+    </form>
+
+    <div id="resultado" aria-live="polite" style="margin-top: 1.5rem;"></div>
+  </div>
+</LayoutBase>
+
+<script>
+  import { api, ApiError, mensajeDeError } from '@/lib/api';
+  import { ETIQUETA_ESTADO } from '@/lib/estados';
+  import { conEnvio, limpiarErrores, mostrarErrores } from '@/lib/formularios';
+  import { escaparHtml as e, fecha, soles } from '@/lib/formato';
+  import { leerDatosCliente, leerPedidos } from '@/lib/misPedidos';
+  import { enlaceWhatsApp } from '@/lib/negocio';
+  import { htmlBadgeEstado, htmlLineaTiempo } from '@/lib/plantillas';
+  import type { PedidoPublico } from '@/lib/tipos';
+
+  const form = document.getElementById('form-consulta') as HTMLFormElement;
+  const boton = document.getElementById('boton-consultar') as HTMLButtonElement;
+  const resultado = document.getElementById('resultado')!;
+  const campoCodigo = form.elements.namedItem('codigo') as HTMLInputElement;
+  const campoDoc = form.elements.namedItem('numero_documento') as HTMLInputElement;
+
+  // ---------- Pedidos recientes de este equipo ----------
+  function pintarRecientes() {
+    const pedidos = leerPedidos();
+    if (pedidos.length === 0) return;
+    document.getElementById('recientes')!.hidden = false;
+    document.getElementById('lista-recientes')!.innerHTML = pedidos
+      .map(
+        (p) =>
+          `<li><button type="button" class="boton boton--secundario" data-codigo="${e(p.codigo)}">${e(p.codigo)} · ${soles(p.total)} · ${e(fecha(p.fecha))}</button></li>`,
+      )
+      .join('');
+  }
+
+  document.getElementById('lista-recientes')!.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-codigo]');
+    if (!b) return;
+    campoCodigo.value = b.dataset.codigo ?? '';
+    const recordado = leerDatosCliente()?.numero_documento;
+    if (recordado) {
+      campoDoc.value = recordado;
+      void conEnvio(boton, consultar);
+    } else {
+      campoDoc.focus();
+    }
+  });
+
+  // ---------- Resultado ----------
+  function htmlResultado(p: PedidoPublico): string {
+    const esCot = p.tipo === 'cotizacion';
+    const filas = p.lineas
+      .map(
+        (l) =>
+          `<tr><td>${e(l.descripcion)}</td><td class="num">${l.cantidad}</td><td class="num">${soles(l.precio_unitario)}</td><td class="num">${soles(l.subtotal)}</td></tr>`,
+      )
+      .join('');
+    const descuento =
+      p.descuento > 0
+        ? `<p class="totales__fila"><span>Descuento</span><span>− ${soles(p.descuento)}</span></p>`
+        : '';
+    return `<div class="panel">
+      <div class="cabecera-pedido">
+        <div>
+          <h2 style="margin: 0;">${e(p.codigo)}</h2>
+          <p class="texto-suave" style="margin: 0.15rem 0 0;">${esCot ? 'Cotización' : 'Pedido'} · ${e(fecha(p.fecha))}</p>
+        </div>
+        ${htmlBadgeEstado(p.estado)}
+      </div>
+      <p>Estado actual: <strong>${e(ETIQUETA_ESTADO[p.estado] ?? p.estado)}</strong></p>
+      ${htmlLineaTiempo(p.historial, p.estado)}
+    </div>
+    <h3 class="titulo-seccion">Detalle</h3>
+    <div class="tabla-contenedor"><table class="tabla">
+      <thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Subtotal</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table></div>
+    <div class="panel totales">
+      <p class="totales__fila"><span>Subtotal</span><span>${soles(p.subtotal)}</span></p>
+      ${descuento}
+      <p class="totales__fila totales__total"><span>Total</span><span>${soles(p.total)}</span></p>
+      <p class="texto-suave" style="margin: 0;">Entrega: ${e(p.direccion_entrega)} · Contacto: ${e(p.nombre_contacto)}, ${e(p.telefono_contacto)}</p>
+      ${p.observaciones ? `<p class="texto-suave" style="margin: 0;">Observaciones: ${e(p.observaciones)}</p>` : ''}
+    </div>
+    <p><a class="boton boton--secundario" href="${e(enlaceWhatsApp(`Hola, consulto por mi ${esCot ? 'cotización' : 'pedido'} ${p.codigo}.`))}" target="_blank" rel="noopener noreferrer">¿Necesitas cambiar o cancelar tu pedido? Escríbenos por WhatsApp</a></p>`;
+  }
+
+  async function consultar() {
+    limpiarErrores(form);
+    resultado.innerHTML = '';
+    const errores: Record<string, string> = {};
+    const codigo = campoCodigo.value.trim().toUpperCase();
+    const documento = campoDoc.value.trim().toUpperCase();
+    if (!codigo) errores.codigo = 'Ingresa el código de tu pedido.';
+    if (!documento) errores.numero_documento = 'Ingresa tu documento.';
+    if (Object.keys(errores).length > 0) {
+      mostrarErrores(form, errores);
+      return;
+    }
+    campoCodigo.value = codigo;
+    resultado.innerHTML = '<p class="estado-carga">Buscando tu pedido…</p>';
+    try {
+      const pedido = await api.post<PedidoPublico>('/pedidos/consulta', { codigo, numero_documento: documento });
+      resultado.innerHTML = htmlResultado(pedido);
+      resultado.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+      let mensaje: string;
+      if (error instanceof ApiError && error.status === 404) {
+        mensaje = 'No encontramos un pedido con esos datos. Revisa el código y tu documento.';
+      } else if (error instanceof ApiError && error.status === 429) {
+        mensaje = 'Hiciste muchas consultas seguidas. Espera un minuto e inténtalo de nuevo.';
+      } else if (error instanceof ApiError && error.status === 400) {
+        mensaje = 'Revisa el código y el documento ingresados.';
+      } else {
+        mensaje = mensajeDeError(error);
+      }
+      resultado.innerHTML = `<p class="estado-error" role="alert">${e(mensaje)}</p>`;
+    }
+  }
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(boton, consultar);
+  });
+
+  campoCodigo.value = (new URLSearchParams(location.search).get('codigo') ?? '').trim().toUpperCase().slice(0, 12);
+  pintarRecientes();
+</script>
+
+<style>
+  .seguimiento-pagina {
+    padding-block: 1.5rem;
+  }
+
+  .seguimiento-pagina h1 {
+    margin-top: 0;
+  }
+
+  .recientes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  #form-consulta {
+    margin-top: 1rem;
+  }
+
+  .seguimiento-pagina :global(.cabecera-pedido) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .seguimiento-pagina :global(.totales) {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .seguimiento-pagina :global(.totales__fila) {
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+  }
+
+  .seguimiento-pagina :global(.totales__total) {
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+</style>

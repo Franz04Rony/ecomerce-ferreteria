@@ -1,0 +1,39 @@
+---
+import Header from '@/components/Header.astro';
+import Footer from '@/components/Footer.astro';
+import Modal from '@/components/Modal.astro';
+import { NOMBRE } from '@/lib/negocio';
+import '@/styles/global.css';
+import '@/styles/componentes.css';
+
+interface Props {
+  titulo: string;
+  descripcion?: string;
+}
+
+const {
+  titulo,
+  descripcion = 'Perfiles, planchas, vigas y accesorios para construcciones metálicas en Huancayo.',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="es-PE">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={descripcion} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>{`${titulo} | ${NOMBRE}`}</title>
+  </head>
+  <body>
+    <Header nombreNegocio={NOMBRE} />
+    <main>
+      <slot />
+    </main>
+    <Footer nombreNegocio={NOMBRE} />
+    <Modal />
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </body>
+</html>

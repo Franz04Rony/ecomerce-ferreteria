@@ -1,0 +1,579 @@
+{
+  "_nota": "Ficha: Ángulos Estructurales de Calidad Dual (Aceros Arequipa). PRECIOS Y STOCK DE DEMOSTRACIÓN (precio_base = peso teórico x S/ 5.20 por kg): corregir antes de usar en producción. peso_kg = peso teórico de la sección, sin radios de esquina.",
+  "categoria": {
+    "slug": "angulos",
+    "nombre": "Ángulos",
+    "atributos": [
+      {
+        "nombre": "Alas",
+        "unidad": "mm",
+        "filtrable": true,
+        "orden": 1
+      },
+      {
+        "nombre": "Espesor",
+        "unidad": "mm",
+        "filtrable": true,
+        "orden": 2
+      },
+      {
+        "nombre": "Longitud",
+        "unidad": "m",
+        "filtrable": false,
+        "orden": 3
+      },
+      {
+        "nombre": "Límite de fluencia",
+        "unidad": "MPa",
+        "filtrable": false,
+        "orden": 4
+      },
+      {
+        "nombre": "Resistencia a la tracción",
+        "unidad": "MPa",
+        "filtrable": false,
+        "orden": 5
+      }
+    ]
+  },
+  "comunes": {
+    "descripcion": "Ángulo estructural de alas iguales en acero de calidad dual A36/A572 Grado 50. Límite de fluencia mínimo 345 MPa (3,520 kg/cm²) y resistencia a la tracción de 450 a 550 MPa (4,590 a 5,620 kg/cm²). Usos: estructuras de acero para plantas industriales, almacenes, techados de grandes luces, industria naval, carrocerías y torres de transmisión. También para puertas, ventanas y rejas. Se comercializa en longitudes de 6 m.",
+    "marca": "Aceros Arequipa",
+    "material": "Acero A36/A572 Gr50",
+    "norma": "ASTM A36, ASTM A572, NTP 350.400, NTP 350.408"
+  },
+  "productos": [
+    {
+      "codigo": "ANGD-112-332",
+      "nombre": "Ángulo 1 1/2\" x 1 1/2\" x 3/32\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 7.2,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 1.38,
+      "destacado": false,
+      "atributos": {
+        "Alas": 38.1,
+        "Espesor": 2.38,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-112-18",
+      "nombre": "Ángulo 1 1/2\" x 1 1/2\" x 1/8\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 9.5,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 1.82,
+      "destacado": false,
+      "atributos": {
+        "Alas": 38.1,
+        "Espesor": 3.18,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-112-316",
+      "nombre": "Ángulo 1 1/2\" x 1 1/2\" x 3/16\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 13.9,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 2.671,
+      "destacado": false,
+      "atributos": {
+        "Alas": 38.1,
+        "Espesor": 4.76,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-112-14",
+      "nombre": "Ángulo 1 1/2\" x 1 1/2\" x 1/4\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 18.1,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 3.482,
+      "destacado": false,
+      "atributos": {
+        "Alas": 38.1,
+        "Espesor": 6.35,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-2-18",
+      "nombre": "Ángulo 2\" x 2\" x 1/8\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 12.8,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 2.453,
+      "destacado": true,
+      "atributos": {
+        "Alas": 50.8,
+        "Espesor": 3.18,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-2-316",
+      "nombre": "Ángulo 2\" x 2\" x 3/16\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 18.8,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 3.62,
+      "destacado": true,
+      "atributos": {
+        "Alas": 50.8,
+        "Espesor": 4.76,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-2-14",
+      "nombre": "Ángulo 2\" x 2\" x 1/4\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 24.7,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 4.748,
+      "destacado": false,
+      "atributos": {
+        "Alas": 50.8,
+        "Espesor": 6.35,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-2-38",
+      "nombre": "Ángulo 2\" x 2\" x 3/8\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 35.8,
+      "stock_inicial": 360,
+      "stock_minimo": 60,
+      "peso_kg": 6.885,
+      "destacado": false,
+      "atributos": {
+        "Alas": 50.8,
+        "Espesor": 9.52,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-212-316",
+      "nombre": "Ángulo 2 1/2\" x 2 1/2\" x 3/16\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 23.8,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 4.57,
+      "destacado": false,
+      "atributos": {
+        "Alas": 63.5,
+        "Espesor": 4.76,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-212-14",
+      "nombre": "Ángulo 2 1/2\" x 2 1/2\" x 1/4\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 31.3,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 6.014,
+      "destacado": false,
+      "atributos": {
+        "Alas": 63.5,
+        "Espesor": 6.35,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-212-38",
+      "nombre": "Ángulo 2 1/2\" x 2 1/2\" x 3/8\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 45.7,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 8.784,
+      "destacado": false,
+      "atributos": {
+        "Alas": 63.5,
+        "Espesor": 9.52,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-3-14",
+      "nombre": "Ángulo 3\" x 3\" x 1/4\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 37.9,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 7.28,
+      "destacado": false,
+      "atributos": {
+        "Alas": 76.2,
+        "Espesor": 6.35,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-3-516",
+      "nombre": "Ángulo 3\" x 3\" x 5/16\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 46.8,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 9.001,
+      "destacado": false,
+      "atributos": {
+        "Alas": 76.2,
+        "Espesor": 7.94,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-3-38",
+      "nombre": "Ángulo 3\" x 3\" x 3/8\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 55.6,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 10.683,
+      "destacado": false,
+      "atributos": {
+        "Alas": 76.2,
+        "Espesor": 9.52,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-3-12",
+      "nombre": "Ángulo 3\" x 3\" x 1/2\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 72.4,
+      "stock_inicial": 240,
+      "stock_minimo": 60,
+      "peso_kg": 13.927,
+      "destacado": false,
+      "atributos": {
+        "Alas": 76.2,
+        "Espesor": 12.7,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-4-14",
+      "nombre": "Ángulo 4\" x 4\" x 1/4\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 51.0,
+      "stock_inicial": 120,
+      "stock_minimo": 60,
+      "peso_kg": 9.812,
+      "destacado": false,
+      "atributos": {
+        "Alas": 101.6,
+        "Espesor": 6.35,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-4-516",
+      "nombre": "Ángulo 4\" x 4\" x 5/16\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 63.3,
+      "stock_inicial": 120,
+      "stock_minimo": 60,
+      "peso_kg": 12.167,
+      "destacado": false,
+      "atributos": {
+        "Alas": 101.6,
+        "Espesor": 7.94,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-4-38",
+      "nombre": "Ángulo 4\" x 4\" x 3/8\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 75.3,
+      "stock_inicial": 120,
+      "stock_minimo": 60,
+      "peso_kg": 14.481,
+      "destacado": false,
+      "atributos": {
+        "Alas": 101.6,
+        "Espesor": 9.52,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    },
+    {
+      "codigo": "ANGD-4-12",
+      "nombre": "Ángulo 4\" x 4\" x 1/2\" A36/A572 Gr50",
+      "unidad_base": "metro",
+      "precio_base": 98.8,
+      "stock_inicial": 120,
+      "stock_minimo": 60,
+      "peso_kg": 18.992,
+      "destacado": false,
+      "atributos": {
+        "Alas": 101.6,
+        "Espesor": 12.7,
+        "Longitud": 6,
+        "Límite de fluencia": 345,
+        "Resistencia a la tracción": 450
+      },
+      "presentaciones": [
+        {
+          "nombre": "Barra de 6 m",
+          "factor": 6,
+          "es_predeterminada": true
+        },
+        {
+          "nombre": "Metro",
+          "factor": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,535 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Producto">
+  <p><a href="/admin/productos">&larr; Volver a productos</a></p>
+  <p id="estado" class="estado-carga">Cargando…</p>
+
+  <div id="contenido" hidden>
+    <h2 id="subtitulo" class="panel__titulo"></h2>
+
+    <form id="form-producto" class="panel" novalidate>
+      <h3 class="panel__titulo">Datos del producto</h3>
+      <div class="formulario-fila">
+        <div class="campo">
+          <label for="codigo">Código</label>
+          <input id="codigo" name="codigo" type="text" maxlength="30" required style="text-transform: uppercase;" />
+          <p class="campo__error" id="error-codigo" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="nombre">Nombre</label>
+          <input id="nombre" name="nombre" type="text" maxlength="150" required />
+          <p class="campo__error" id="error-nombre" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="id_categoria">Categoría</label>
+          <select id="id_categoria" name="id_categoria" required></select>
+          <p class="campo__error" id="error-id_categoria" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="unidad_base">Unidad base</label>
+          <select id="unidad_base" name="unidad_base" required>
+            <option value="unidad">Unidad</option>
+            <option value="metro">Metro</option>
+            <option value="kg">Kilogramo</option>
+            <option value="plancha">Plancha</option>
+            <option value="caja">Caja</option>
+          </select>
+          <p class="campo__ayuda">El stock y las presentaciones se miden en esta unidad.</p>
+          <p class="campo__error" id="error-unidad_base" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="precio_base">Precio por unidad base (S/)</label>
+          <input id="precio_base" name="precio_base" type="number" min="0" step="0.01" inputmode="decimal" required />
+          <p class="campo__error" id="error-precio_base" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="stock_minimo">Stock mínimo (alerta)</label>
+          <input id="stock_minimo" name="stock_minimo" type="number" min="0" step="0.001" inputmode="decimal" value="0" />
+          <p class="campo__error" id="error-stock_minimo" role="alert"></p>
+        </div>
+        <div class="campo" id="campo-stock-inicial">
+          <label for="stock_inicial">Stock inicial</label>
+          <input id="stock_inicial" name="stock_inicial" type="number" min="0" step="0.001" inputmode="decimal" value="0" />
+          <p class="campo__error" id="error-stock_inicial" role="alert"></p>
+        </div>
+        <div class="campo" id="campo-stock-actual" hidden>
+          <label for="stock_actual">Stock actual</label>
+          <input id="stock_actual" type="text" readonly />
+          <p class="campo__ayuda">El stock se cambia con movimientos: <a id="enlace-inventario" href="/admin/inventario">ir a Inventario</a>.</p>
+        </div>
+        <div class="campo">
+          <label for="peso_kg">Peso (kg)</label>
+          <input id="peso_kg" name="peso_kg" type="number" min="0" step="0.001" inputmode="decimal" />
+          <p class="campo__error" id="error-peso_kg" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="marca">Marca</label>
+          <input id="marca" name="marca" type="text" maxlength="60" />
+          <p class="campo__error" id="error-marca" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="material">Material</label>
+          <input id="material" name="material" type="text" maxlength="60" />
+          <p class="campo__error" id="error-material" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="norma">Norma</label>
+          <input id="norma" name="norma" type="text" maxlength="60" />
+          <p class="campo__error" id="error-norma" role="alert"></p>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="descripcion">Descripción</label>
+        <textarea id="descripcion" name="descripcion" maxlength="5000"></textarea>
+        <p class="campo__error" id="error-descripcion" role="alert"></p>
+      </div>
+      <div class="campo campo--check">
+        <input id="destacado" name="destacado" type="checkbox" />
+        <label for="destacado">Producto destacado (portada de la tienda)</label>
+      </div>
+      <div class="campo campo--check">
+        <input id="activo" name="activo" type="checkbox" checked />
+        <label for="activo">Activo (visible en la tienda)</label>
+      </div>
+
+      <h3 class="panel__titulo" style="margin-top: 1.25rem;">Ficha técnica</h3>
+      <p id="ficha-ayuda" class="texto-suave"></p>
+      <div id="ficha" class="formulario-fila"></div>
+
+      <button class="boton boton--primario" type="submit" id="boton-guardar">Guardar producto</button>
+    </form>
+
+    <div id="secciones-edicion" hidden>
+      <section class="panel" aria-labelledby="titulo-foto">
+        <h3 class="panel__titulo" id="titulo-foto">Foto</h3>
+        <form id="form-foto" class="no-imprimir" novalidate>
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start;">
+            <img id="foto-actual" class="foto-producto" src="/img/sin-foto.svg" alt="Foto actual del producto" />
+            <div class="campo" style="flex: 1 1 240px;">
+              <label for="imagen">Nueva foto (JPG, PNG o WEBP, máx. 2 MB)</label>
+              <input id="imagen" name="imagen" type="file" accept="image/jpeg,image/png,image/webp" />
+              <p class="campo__error" id="error-imagen" role="alert"></p>
+              <button class="boton boton--secundario" type="submit" id="boton-foto" disabled>Subir foto</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="titulo-pres">
+        <h3 class="panel__titulo" id="titulo-pres">Presentaciones (unidades de venta)</h3>
+        <p class="texto-suave">El factor indica cuántas unidades base contiene (p. ej. Barra de 6 m = 6). Sin precio especial, el precio es precio base × factor.</p>
+        <div id="tabla-presentaciones"></div>
+
+        <form id="form-pres" novalidate style="margin-top: 1rem;">
+          <h4 id="titulo-form-pres" style="margin: 0 0 0.5rem;">Nueva presentación</h4>
+          <div class="formulario-fila">
+            <div class="campo">
+              <label for="pr_nombre">Nombre</label>
+              <input id="pr_nombre" name="pr_nombre" type="text" maxlength="40" required />
+              <p class="campo__error" id="error-pr_nombre" role="alert"></p>
+            </div>
+            <div class="campo">
+              <label for="pr_factor">Factor (unidades base)</label>
+              <input id="pr_factor" name="pr_factor" type="number" min="0.001" step="0.001" inputmode="decimal" required />
+              <p class="campo__error" id="error-pr_factor" role="alert"></p>
+            </div>
+            <div class="campo">
+              <label for="pr_precio">Precio especial (S/, opcional)</label>
+              <input id="pr_precio" name="pr_precio" type="number" min="0" step="0.01" inputmode="decimal" />
+              <p class="campo__ayuda">Vacío = calculado.</p>
+              <p class="campo__error" id="error-pr_precio" role="alert"></p>
+            </div>
+            <div class="campo campo--check">
+              <input id="pr_es_predeterminada" name="pr_es_predeterminada" type="checkbox" />
+              <label for="pr_es_predeterminada">Predeterminada</label>
+            </div>
+          </div>
+          <div class="acciones-fila">
+            <button class="boton boton--primario" type="submit" id="boton-pres">Agregar presentación</button>
+            <button class="boton boton--secundario" type="button" id="cancelar-pres" hidden>Cancelar edición</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { manejarError, manejarErrorConPrefijo, numeroONulo } from '@/lib/adminUi';
+  import { toast } from '@/lib/aviso';
+  import { conEnvio, limpiarErrores } from '@/lib/formularios';
+  import { cantidad, escaparHtml as e, soles } from '@/lib/formato';
+  import { confirmar } from '@/lib/modal';
+  import { urlImagen } from '@/lib/plantillas';
+  import { htmlTabla } from '@/lib/adminUi';
+  import type {
+    CategoriaAdmin,
+    ListaItems,
+    PresentacionAdmin,
+    PresentacionEntrada,
+    ProductoAdmin,
+    ProductoEntrada,
+    UnidadBase,
+  } from '@/lib/tipos';
+
+  const idParam = new URLSearchParams(location.search).get('id');
+  const idProducto = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null;
+  const esAlta = idParam === null;
+
+  const estado = document.getElementById('estado')!;
+  const contenido = document.getElementById('contenido')!;
+  const form = document.getElementById('form-producto') as HTMLFormElement;
+  const botonGuardar = document.getElementById('boton-guardar') as HTMLButtonElement;
+  const selectCategoria = document.getElementById('id_categoria') as HTMLSelectElement;
+  const contenedorFicha = document.getElementById('ficha')!;
+
+  let categorias: CategoriaAdmin[] = [];
+  let producto: ProductoAdmin | null = null;
+  /** Valores de la ficha escritos o cargados, por id_atributo (se conservan al cambiar de categoría y volver). */
+  const valoresFicha = new Map<number, string>();
+
+  const campo = (nombre: string) => form.elements.namedItem(nombre) as HTMLInputElement;
+
+  // ---------- Ficha técnica ----------
+  function leerFichaDelDom() {
+    contenedorFicha.querySelectorAll<HTMLInputElement>('input[data-atributo]').forEach((i) => {
+      valoresFicha.set(Number(i.dataset.atributo), i.value);
+    });
+  }
+
+  function pintarFicha() {
+    leerFichaDelDom();
+    const cat = categorias.find((c) => c.id_categoria === Number(selectCategoria.value));
+    const ayuda = document.getElementById('ficha-ayuda')!;
+    if (!cat) {
+      ayuda.textContent = 'Elige una categoría para ver sus atributos.';
+      contenedorFicha.innerHTML = '';
+      return;
+    }
+    if (cat.atributos.length === 0) {
+      ayuda.textContent = 'Esta categoría no tiene atributos técnicos definidos (se crean en Categorías).';
+      contenedorFicha.innerHTML = '';
+      return;
+    }
+    ayuda.textContent = 'Medidas técnicas del producto (opcionales; déjalas vacías si no aplican).';
+    contenedorFicha.innerHTML = [...cat.atributos]
+      .sort((a, b) => a.orden - b.orden)
+      .map(
+        (a) => `<div class="campo">
+          <label for="attr-${a.id_atributo}">${e(a.nombre)} (${e(a.unidad)})</label>
+          <input id="attr-${a.id_atributo}" name="atributos.${a.id_atributo}" data-atributo="${a.id_atributo}" type="number" min="0" step="0.001" inputmode="decimal" value="${e(valoresFicha.get(a.id_atributo) ?? '')}" />
+          <p class="campo__error" id="error-atributos.${a.id_atributo}" role="alert"></p>
+        </div>`,
+      )
+      .join('');
+  }
+
+  // ---------- Armado del cuerpo (ÚNICO punto: el PUT reemplaza todo) ----------
+  const texto = (nombre: string): string | null => campo(nombre).value.trim() || null;
+
+  /** Devuelve el objeto completo de ProductoEntrada leyendo el formulario. */
+  function armarProductoEntrada(): ProductoEntrada {
+    leerFichaDelDom();
+    const atributos: Record<string, number> = {};
+    contenedorFicha.querySelectorAll<HTMLInputElement>('input[data-atributo]').forEach((i) => {
+      const n = numeroONulo(i.value);
+      if (n !== null) atributos[i.dataset.atributo!] = n;
+    });
+    const entrada: ProductoEntrada = {
+      codigo: campo('codigo').value.trim().toUpperCase(),
+      nombre: campo('nombre').value.trim(),
+      descripcion: texto('descripcion'),
+      id_categoria: Number(selectCategoria.value),
+      marca: texto('marca'),
+      material: texto('material'),
+      norma: texto('norma'),
+      unidad_base: campo('unidad_base').value as UnidadBase,
+      precio_base: Number(campo('precio_base').value),
+      stock_minimo: numeroONulo(campo('stock_minimo').value) ?? 0,
+      peso_kg: numeroONulo(campo('peso_kg').value),
+      destacado: campo('destacado').checked,
+      activo: campo('activo').checked,
+      atributos,
+    };
+    if (esAlta) entrada.stock_inicial = numeroONulo(campo('stock_inicial').value) ?? 0;
+    return entrada;
+  }
+
+  // ---------- Pintar datos ----------
+  function llenarFormulario(p: ProductoAdmin) {
+    campo('codigo').value = p.codigo;
+    campo('nombre').value = p.nombre;
+    campo('descripcion').value = p.descripcion ?? '';
+    selectCategoria.value = String(p.id_categoria);
+    campo('marca').value = p.marca ?? '';
+    campo('material').value = p.material ?? '';
+    campo('norma').value = p.norma ?? '';
+    campo('unidad_base').value = p.unidad_base;
+    campo('precio_base').value = String(p.precio_base);
+    campo('stock_minimo').value = String(p.stock_minimo);
+    campo('peso_kg').value = p.peso_kg === null ? '' : String(p.peso_kg);
+    campo('destacado').checked = p.destacado;
+    campo('activo').checked = p.activo;
+    valoresFicha.clear();
+    for (const a of p.atributos) valoresFicha.set(a.id_atributo, String(a.valor));
+    (document.getElementById('stock_actual') as HTMLInputElement).value = cantidad(p.stock, p.unidad_base);
+    document.getElementById('subtitulo')!.textContent = `${p.codigo} · ${p.nombre}`;
+    document.title = `${p.codigo} | Panel`;
+    contenedorFicha.innerHTML = ''; // que pintarFicha no relea valores viejos del DOM
+    pintarFicha();
+    (document.getElementById('foto-actual') as HTMLImageElement).src = urlImagen(p.imagen);
+    pintarPresentaciones(p.presentaciones);
+  }
+
+  // ---------- Presentaciones ----------
+  const formPres = document.getElementById('form-pres') as HTMLFormElement;
+  const botonPres = document.getElementById('boton-pres') as HTMLButtonElement;
+  const cancelarPres = document.getElementById('cancelar-pres') as HTMLButtonElement;
+  let editandoPres: number | null = null;
+
+  const campoPres = (nombre: string) => formPres.elements.namedItem(nombre) as HTMLInputElement;
+
+  function pintarPresentaciones(lista: PresentacionAdmin[]) {
+    const cont = document.getElementById('tabla-presentaciones')!;
+    cont.innerHTML = htmlTabla(
+      [
+        { titulo: 'Nombre' },
+        { titulo: 'Factor', numerica: true },
+        { titulo: 'Precio especial', numerica: true },
+        { titulo: 'Precio final', numerica: true },
+        { titulo: 'Predeterminada' },
+        { titulo: 'Estado' },
+        { titulo: 'Acciones' },
+      ],
+      lista.map((pr) => [
+        pr.nombre,
+        String(pr.factor),
+        pr.precio_especial === null ? '(calculado)' : soles(pr.precio_especial),
+        soles(pr.precio),
+        pr.es_predeterminada ? 'Sí' : '',
+        { html: pr.activo ? '<span class="badge badge--exito">Activa</span>' : '<span class="badge badge--gris">Inactiva</span>' },
+        {
+          html: `<div class="acciones-fila">
+            <button type="button" class="boton boton--secundario boton--chico" data-editar-pres="${pr.id_presentacion}">Editar</button>
+            ${
+              pr.activo
+                ? `<button type="button" class="boton boton--secundario boton--chico" data-desactivar-pres="${pr.id_presentacion}">Desactivar</button>`
+                : `<button type="button" class="boton boton--secundario boton--chico" data-reactivar-pres="${pr.id_presentacion}">Reactivar</button>`
+            }
+          </div>`,
+        },
+      ]),
+    );
+  }
+
+  function resetFormPres() {
+    editandoPres = null;
+    formPres.reset();
+    limpiarErrores(formPres);
+    document.getElementById('titulo-form-pres')!.textContent = 'Nueva presentación';
+    botonPres.textContent = 'Agregar presentación';
+    cancelarPres.hidden = true;
+  }
+
+  function entradaPresentacion(pr: PresentacionAdmin): PresentacionEntrada {
+    return { nombre: pr.nombre, factor: pr.factor, precio: pr.precio_especial, es_predeterminada: false };
+  }
+
+  async function refrescarProducto() {
+    producto = await api.get<ProductoAdmin>(`/admin/productos/${idProducto}`);
+    pintarPresentaciones(producto.presentaciones);
+  }
+
+  document.getElementById('tabla-presentaciones')!.addEventListener('click', async (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b || b.disabled || !producto) return;
+    const buscar = (attr: string) => producto!.presentaciones.find((x) => x.id_presentacion === Number(b.getAttribute(attr)));
+
+    if (b.hasAttribute('data-editar-pres')) {
+      const pr = buscar('data-editar-pres');
+      if (!pr) return;
+      editandoPres = pr.id_presentacion;
+      limpiarErrores(formPres);
+      campoPres('pr_nombre').value = pr.nombre;
+      campoPres('pr_factor').value = String(pr.factor);
+      campoPres('pr_precio').value = pr.precio_especial === null ? '' : String(pr.precio_especial);
+      campoPres('pr_es_predeterminada').checked = pr.es_predeterminada;
+      document.getElementById('titulo-form-pres')!.textContent = `Editar: ${pr.nombre}`;
+      botonPres.textContent = 'Guardar cambios';
+      cancelarPres.hidden = false;
+      campoPres('pr_nombre').focus();
+    } else if (b.hasAttribute('data-desactivar-pres')) {
+      const pr = buscar('data-desactivar-pres');
+      if (!pr || !(await confirmar(`¿Desactivar la presentación "${pr.nombre}"? Ya no se podrá vender, pero se conserva en pedidos anteriores.`, 'Desactivar'))) return;
+      b.disabled = true;
+      try {
+        await api.delete(`/admin/productos/${idProducto}/presentaciones/${pr.id_presentacion}`);
+        toast('Presentación desactivada.', 'exito');
+        await refrescarProducto();
+      } catch (error) {
+        manejarError(error);
+        b.disabled = false;
+      }
+    } else if (b.hasAttribute('data-reactivar-pres')) {
+      const pr = buscar('data-reactivar-pres');
+      if (!pr) return;
+      b.disabled = true;
+      try {
+        // El PUT reactiva la presentación (conserva nombre, factor y precio).
+        await api.put(`/admin/productos/${idProducto}/presentaciones/${pr.id_presentacion}`, entradaPresentacion(pr));
+        toast('Presentación reactivada.', 'exito');
+        await refrescarProducto();
+      } catch (error) {
+        manejarError(error);
+        b.disabled = false;
+      }
+    }
+  });
+
+  cancelarPres.addEventListener('click', resetFormPres);
+
+  formPres.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(botonPres, async () => {
+      limpiarErrores(formPres);
+      const cuerpo: PresentacionEntrada = {
+        nombre: campoPres('pr_nombre').value.trim(),
+        factor: Number(campoPres('pr_factor').value),
+        precio: numeroONulo(campoPres('pr_precio').value),
+        es_predeterminada: campoPres('pr_es_predeterminada').checked,
+      };
+      try {
+        if (editandoPres === null) await api.post(`/admin/productos/${idProducto}/presentaciones`, cuerpo);
+        else await api.put(`/admin/productos/${idProducto}/presentaciones/${editandoPres}`, cuerpo);
+        toast('Presentación guardada.', 'exito');
+        resetFormPres();
+        await refrescarProducto();
+      } catch (error) {
+        manejarErrorConPrefijo(error, formPres, 'pr_');
+      }
+    });
+  });
+
+  // ---------- Foto ----------
+  const formFoto = document.getElementById('form-foto') as HTMLFormElement;
+  const inputFoto = document.getElementById('imagen') as HTMLInputElement;
+  const botonFoto = document.getElementById('boton-foto') as HTMLButtonElement;
+  const imgActual = document.getElementById('foto-actual') as HTMLImageElement;
+  const errorFoto = document.getElementById('error-imagen')!;
+  const MAX_BYTES = 2 * 1024 * 1024;
+  let urlPrevia: string | null = null;
+
+  inputFoto.addEventListener('change', () => {
+    errorFoto.textContent = '';
+    botonFoto.disabled = true;
+    const archivo = inputFoto.files?.[0];
+    if (!archivo) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
+      errorFoto.textContent = 'Formato no permitido. Usa JPG, PNG o WEBP.';
+      inputFoto.value = '';
+      return;
+    }
+    if (archivo.size > MAX_BYTES) {
+      errorFoto.textContent = 'La imagen supera los 2 MB.';
+      inputFoto.value = '';
+      return;
+    }
+    if (urlPrevia) URL.revokeObjectURL(urlPrevia);
+    urlPrevia = URL.createObjectURL(archivo);
+    imgActual.src = urlPrevia;
+    botonFoto.disabled = false;
+  });
+
+  formFoto.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const archivo = inputFoto.files?.[0];
+    if (!archivo) return;
+    void conEnvio(botonFoto, async () => {
+      const datos = new FormData();
+      datos.append('imagen', archivo);
+      try {
+        const r = await api.subir<{ id_producto: number; imagen: string }>(`/admin/productos/${idProducto}/imagen`, datos);
+        if (urlPrevia) URL.revokeObjectURL(urlPrevia);
+        urlPrevia = null;
+        imgActual.src = urlImagen(r.imagen);
+        inputFoto.value = '';
+        toast('Foto actualizada.', 'exito');
+      } catch (error) {
+        errorFoto.textContent = mensajeDeError(error);
+        manejarError(error);
+      }
+    });
+  });
+
+  // ---------- Guardar producto ----------
+  selectCategoria.addEventListener('change', pintarFicha);
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(botonGuardar, async () => {
+      limpiarErrores(form);
+      if (!form.reportValidity()) return;
+      const cuerpo = armarProductoEntrada();
+      try {
+        if (esAlta) {
+          const creado = await api.post<ProductoAdmin>('/admin/productos', cuerpo);
+          location.replace(`/admin/producto?id=${creado.id_producto}`);
+          await new Promise(() => {});
+        } else {
+          producto = await api.put<ProductoAdmin>(`/admin/productos/${idProducto}`, cuerpo);
+          llenarFormulario(producto);
+          toast('Producto guardado.', 'exito');
+        }
+      } catch (error) {
+        manejarError(error, form);
+      }
+    });
+  });
+
+  // ---------- Inicio ----------
+  async function iniciar() {
+    if (!esAlta && idProducto === null) {
+      estado.className = 'estado-vacio';
+      estado.innerHTML = 'Producto no encontrado. <a href="/admin/productos">Volver a productos</a>';
+      return;
+    }
+    try {
+      const [cats, prod] = await Promise.all([
+        api.get<ListaItems<CategoriaAdmin>>('/admin/categorias'),
+        esAlta ? Promise.resolve(null) : api.get<ProductoAdmin>(`/admin/productos/${idProducto}`),
+      ]);
+      categorias = cats.items;
+      selectCategoria.append(new Option('Selecciona…', ''));
+      for (const c of categorias) {
+        if (c.activo || (prod && prod.id_categoria === c.id_categoria)) {
+          selectCategoria.append(new Option(c.activo ? c.nombre : `${c.nombre} (inactiva)`, String(c.id_categoria)));
+        }
+      }
+      producto = prod;
+      estado.hidden = true;
+      contenido.hidden = false;
+      if (prod) {
+        document.getElementById('campo-stock-inicial')!.hidden = true;
+        document.getElementById('campo-stock-actual')!.hidden = false;
+        (document.getElementById('enlace-inventario') as HTMLAnchorElement).href = `/admin/inventario?id_producto=${prod.id_producto}`;
+        document.getElementById('secciones-edicion')!.hidden = false;
+        llenarFormulario(prod);
+      } else {
+        document.getElementById('subtitulo')!.textContent = 'Nuevo producto';
+        pintarFicha();
+      }
+    } catch (error) {
+      const noExiste = typeof error === 'object' && error !== null && 'status' in error && (error as { status: number }).status === 404;
+      estado.className = noExiste ? 'estado-vacio' : 'estado-error';
+      estado.innerHTML = noExiste
+        ? 'Producto no encontrado. <a href="/admin/productos">Volver a productos</a>'
+        : e(mensajeDeError(error));
+    }
+  }
+
+  alAdminListo(() => void iniciar());
+</script>

@@ -1,0 +1,129 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Pedidos">
+  <form id="form-filtros" class="barra-herramientas" novalidate>
+    <div class="campo">
+      <label for="f-q">Buscar</label>
+      <input id="f-q" name="q" type="search" maxlength="100" placeholder="Código, nombre o documento" />
+    </div>
+    <div class="campo">
+      <label for="f-estado">Estado</label>
+      <select id="f-estado" name="estado">
+        <option value="">Todos</option>
+      </select>
+    </div>
+    <div class="campo">
+      <label for="f-tipo">Tipo</label>
+      <select id="f-tipo" name="tipo">
+        <option value="">Todos</option>
+        <option value="pedido">Pedidos</option>
+        <option value="cotizacion">Cotizaciones</option>
+      </select>
+    </div>
+    <div class="campo">
+      <label for="f-desde">Desde</label>
+      <input id="f-desde" name="desde" type="date" />
+    </div>
+    <div class="campo">
+      <label for="f-hasta">Hasta</label>
+      <input id="f-hasta" name="hasta" type="date" />
+    </div>
+    <button class="boton boton--secundario" type="submit">Filtrar</button>
+  </form>
+
+  <p id="resumen" class="texto-suave" aria-live="polite"></p>
+  <div id="resultados" aria-live="polite" aria-busy="true">
+    <p class="estado-carga">Cargando pedidos…</p>
+  </div>
+  <div id="paginacion"></div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escribirParams, htmlTabla, leerParams, queryString } from '@/lib/adminUi';
+  import { ETIQUETA_ESTADO } from '@/lib/estados';
+  import { escaparHtml as e, fecha, soles } from '@/lib/formato';
+  import { htmlBadgeEstado, htmlPaginacion } from '@/lib/plantillas';
+  import type { Paginado, PedidoFila } from '@/lib/tipos';
+
+  const POR_PAGINA = 20;
+  const form = document.getElementById('form-filtros') as HTMLFormElement;
+  const resultados = document.getElementById('resultados')!;
+  const resumen = document.getElementById('resumen')!;
+  const paginacion = document.getElementById('paginacion')!;
+  const campos = ['q', 'estado', 'tipo', 'desde', 'hasta'] as const;
+  let pagina = 1;
+
+  const select = form.elements.namedItem('estado') as HTMLSelectElement;
+  for (const [valor, etiqueta] of Object.entries(ETIQUETA_ESTADO)) select.append(new Option(etiqueta, valor));
+
+  function filtros() {
+    const d = new FormData(form);
+    return Object.fromEntries(campos.map((c) => [c, String(d.get(c) ?? '').trim()]));
+  }
+
+  async function cargar() {
+    resultados.setAttribute('aria-busy', 'true');
+    resultados.innerHTML = '<p class="estado-carga">Cargando pedidos…</p>';
+    const f = filtros();
+    escribirParams({ ...f, pagina: pagina > 1 ? pagina : '' });
+    try {
+      const r = await api.get<Paginado<PedidoFila>>(`/admin/pedidos${queryString({ ...f, pagina, por_pagina: POR_PAGINA })}`);
+      resumen.textContent = `${r.total} ${r.total === 1 ? 'resultado' : 'resultados'}`;
+      if (r.items.length === 0) {
+        resultados.innerHTML = '<p class="estado-vacio">No hay pedidos con esos filtros.</p>';
+        paginacion.innerHTML = '';
+      } else {
+        resultados.innerHTML = htmlTabla(
+          [
+            { titulo: 'Código' },
+            { titulo: 'Tipo' },
+            { titulo: 'Fecha' },
+            { titulo: 'Cliente' },
+            { titulo: 'Estado' },
+            { titulo: 'Total', numerica: true },
+          ],
+          r.items.map((p) => [
+            { html: `<a href="/admin/pedido?id=${p.id_pedido}">${e(p.codigo)}</a>` },
+            p.tipo === 'cotizacion' ? 'Cotización' : 'Pedido',
+            fecha(p.fecha),
+            { html: `${e(p.nombre_contacto)}<br /><small class="texto-suave">${e(`${p.tipo_documento ?? ''} ${p.numero_documento ?? ''}`.trim())}</small>` },
+            { html: htmlBadgeEstado(p.estado) },
+            soles(p.total),
+          ]),
+        );
+        paginacion.innerHTML = htmlPaginacion(r.pagina, r.total, r.por_pagina);
+      }
+    } catch (error) {
+      resumen.textContent = '';
+      resultados.innerHTML = `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+      paginacion.innerHTML = '';
+    } finally {
+      resultados.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    pagina = 1;
+    void cargar();
+  });
+
+  paginacion.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-pagina]');
+    if (!b || b.disabled) return;
+    pagina = Number(b.dataset.pagina);
+    void cargar();
+    window.scrollTo({ top: 0 });
+  });
+
+  alAdminListo(() => {
+    const p = leerParams();
+    for (const c of campos) (form.elements.namedItem(c) as HTMLInputElement).value = p[c] ?? '';
+    pagina = Math.max(1, Number(p.pagina) || 1);
+    void cargar();
+  });
+</script>

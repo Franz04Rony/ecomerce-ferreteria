@@ -1,0 +1,130 @@
+---
+interface Props {
+  nombreNegocio: string;
+}
+
+const { nombreNegocio } = Astro.props;
+
+const enlaces = [
+  { href: '/', texto: 'Inicio' },
+  { href: '/catalogo', texto: 'Catálogo' },
+  { href: '/seguimiento', texto: 'Consultar pedido' },
+];
+---
+
+<header class="header">
+  <div class="contenedor header__contenido">
+    <a href="/" class="header__logo">{nombreNegocio}</a>
+
+    <nav aria-label="Principal">
+      <ul class="header__menu">
+        {enlaces.map((e) => (
+          <li>
+            <a href={e.href}>{e.texto}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
+    <a href="/carrito" class="header__carrito" aria-label="Carrito, 0 productos" data-enlace-carrito>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9" cy="20" r="1.5"></circle>
+        <circle cx="18" cy="20" r="1.5"></circle>
+        <path d="M2 3h3l2.6 11.4a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"></path>
+      </svg>
+      <span class="header__contador" data-contador-carrito>0</span>
+    </a>
+  </div>
+</header>
+
+<script>
+  import { contarLineas } from '@/lib/carrito';
+
+  function actualizarContador() {
+    const n = contarLineas();
+    document.querySelectorAll<HTMLElement>('[data-contador-carrito]').forEach((el) => {
+      el.textContent = String(n);
+    });
+    document.querySelectorAll<HTMLElement>('[data-enlace-carrito]').forEach((el) => {
+      el.setAttribute('aria-label', `Carrito, ${n} ${n === 1 ? 'producto' : 'productos'}`);
+    });
+  }
+
+  actualizarContador();
+  window.addEventListener('carrito:cambio', actualizarContador);
+  window.addEventListener('storage', actualizarContador);
+  window.addEventListener('pageshow', actualizarContador);
+</script>
+
+<style>
+  .header {
+    background: var(--color-primario);
+    color: #fff;
+  }
+
+  .header__contenido {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding-block: 0.75rem;
+  }
+
+  .header__logo {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #fff;
+    text-decoration: none;
+  }
+
+  .header__menu {
+    display: flex;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    order: 3;
+    width: 100%;
+  }
+
+  .header__menu a,
+  .header__carrito {
+    color: #fff;
+    text-decoration: none;
+  }
+
+  .header__menu a {
+    display: inline-block;
+    padding-block: 0.6rem;
+  }
+
+  .header__menu a:hover {
+    text-decoration: underline;
+  }
+
+  .header__carrito {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .header__contador {
+    min-width: 1.6rem;
+    padding: 0.05rem 0.45rem;
+    text-align: center;
+    border-radius: 999px;
+    background: var(--color-acento);
+    color: #1c1f23;
+    font-size: 0.85rem;
+  }
+
+  @media (min-width: 600px) {
+    .header__menu {
+      order: 0;
+      width: auto;
+    }
+  }
+</style>

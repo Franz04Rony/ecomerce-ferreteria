@@ -1,0 +1,95 @@
+---
+import LayoutBase from '@/layouts/LayoutBase.astro';
+import Buscador from '@/components/Buscador.astro';
+import { DIRECCION, HORARIO, TELEFONO, enlaceWhatsApp } from '@/lib/negocio';
+---
+
+<LayoutBase titulo="Inicio">
+  <section class="portada">
+    <div class="contenedor">
+      <h1>Todo para tus construcciones metálicas</h1>
+      <p>Perfiles, planchas, vigas, platinas y accesorios con fichas técnicas, precios y stock al día.</p>
+      <Buscador />
+    </div>
+  </section>
+
+  <section class="contenedor">
+    <h2 class="titulo-seccion">Categorías</h2>
+    <div id="categorias" aria-live="polite">
+      <p class="estado-carga">Cargando categorías…</p>
+    </div>
+  </section>
+
+  <section class="contenedor">
+    <h2 class="titulo-seccion">Productos destacados</h2>
+    <div id="destacados" aria-live="polite">
+      <p class="estado-carga">Cargando productos…</p>
+    </div>
+    <p style="margin-top: 1rem;"><a class="boton boton--secundario" href="/catalogo">Ver todo el catálogo</a></p>
+  </section>
+
+  <section class="contenedor">
+    <h2 class="titulo-seccion">Visítanos</h2>
+    <div class="panel info-negocio">
+      <p><strong>Dirección:</strong> {DIRECCION}</p>
+      <p><strong>Horario:</strong> {HORARIO}</p>
+      <p><strong>Teléfono:</strong> {TELEFONO}</p>
+      <a class="boton boton--primario" href={enlaceWhatsApp()} target="_blank" rel="noopener noreferrer">
+        Escribir por WhatsApp
+      </a>
+    </div>
+  </section>
+</LayoutBase>
+
+<script>
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escaparHtml } from '@/lib/formato';
+  import { htmlTarjetaCategoria, htmlTarjetaProducto } from '@/lib/plantillas';
+  import type { Categoria, ListaItems, Paginado, ProductoResumen } from '@/lib/tipos';
+
+  const contCategorias = document.getElementById('categorias')!;
+  const contDestacados = document.getElementById('destacados')!;
+
+  async function cargarCategorias() {
+    try {
+      const datos = await api.get<ListaItems<Categoria>>('/categorias');
+      contCategorias.innerHTML =
+        datos.items.length === 0
+          ? '<p class="estado-vacio">Aún no hay categorías.</p>'
+          : `<ul class="grilla-categorias">${datos.items.map(htmlTarjetaCategoria).join('')}</ul>`;
+    } catch (error) {
+      contCategorias.innerHTML = `<p class="estado-error" role="alert">No se pudieron cargar las categorías: ${escaparHtml(mensajeDeError(error))}</p>`;
+    }
+  }
+
+  async function cargarDestacados() {
+    try {
+      const datos = await api.get<Paginado<ProductoResumen>>('/productos?destacado=1&por_pagina=8');
+      contDestacados.innerHTML =
+        datos.items.length === 0
+          ? '<p class="estado-vacio">Aún no hay productos destacados.</p>'
+          : `<ul class="grilla-productos">${datos.items.map(htmlTarjetaProducto).join('')}</ul>`;
+    } catch (error) {
+      contDestacados.innerHTML = `<p class="estado-error" role="alert">No se pudieron cargar los productos: ${escaparHtml(mensajeDeError(error))}</p>`;
+    }
+  }
+
+  void Promise.all([cargarCategorias(), cargarDestacados()]);
+</script>
+
+<style>
+  .portada {
+    padding-block: 2.5rem;
+    background: linear-gradient(135deg, var(--color-primario), var(--color-primario-oscuro));
+    color: #fff;
+  }
+
+  .portada h1 {
+    margin-top: 0;
+    font-size: clamp(1.6rem, 5vw, 2.4rem);
+  }
+
+  .info-negocio p {
+    margin: 0 0 0.5rem;
+  }
+</style>

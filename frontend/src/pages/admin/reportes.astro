@@ -1,0 +1,119 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Reportes">
+  <form id="form-filtros" class="barra-herramientas" novalidate>
+    <div class="campo">
+      <label for="f-desde">Desde</label>
+      <input id="f-desde" name="desde" type="date" />
+    </div>
+    <div class="campo">
+      <label for="f-hasta">Hasta</label>
+      <input id="f-hasta" name="hasta" type="date" />
+    </div>
+    <div class="campo">
+      <label for="f-agrupar">Agrupar ventas por</label>
+      <select id="f-agrupar" name="agrupar">
+        <option value="dia">Día</option>
+        <option value="mes">Mes</option>
+      </select>
+    </div>
+    <button class="boton boton--secundario" type="submit" id="boton-filtrar">Ver reporte</button>
+  </form>
+  <p class="texto-suave">Sin fechas se muestran los últimos 30 días. Solo cuentan los pedidos confirmados, en preparación, despachados o entregados.</p>
+
+  <h2 class="panel__titulo">Ventas</h2>
+  <div id="ventas" aria-live="polite" aria-busy="true"><p class="estado-carga">Cargando…</p></div>
+
+  <h2 class="panel__titulo" style="margin-top: 1.5rem;">Productos más vendidos</h2>
+  <div id="top" aria-live="polite" aria-busy="true"><p class="estado-carga">Cargando…</p></div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escribirParams, htmlTabla, leerParams, queryString } from '@/lib/adminUi';
+  import { conEnvio } from '@/lib/formularios';
+  import { cantidad, escaparHtml as e, fechaCorta, soles } from '@/lib/formato';
+  import type { ReporteTop, ReporteVentas } from '@/lib/tipos';
+
+  const form = document.getElementById('form-filtros') as HTMLFormElement;
+  const boton = document.getElementById('boton-filtrar') as HTMLButtonElement;
+  const ventas = document.getElementById('ventas')!;
+  const top = document.getElementById('top')!;
+  const campo = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+
+  function pintarVentas(r: ReporteVentas) {
+    if (r.items.length === 0) {
+      ventas.innerHTML = '<p class="estado-vacio">No hay ventas en el periodo.</p>';
+      return;
+    }
+    const max = Math.max(...r.items.map((i) => i.ventas), 1);
+    const barras = r.items
+      .map(
+        (i) => `<li class="barras__fila">
+          <span>${e(fechaCorta(i.periodo))}</span>
+          <span class="barras__pista"><span class="barras__relleno" style="width: ${Math.max(1, (i.ventas / max) * 100).toFixed(1)}%"></span></span>
+          <span style="text-align: right;">${e(soles(i.ventas))}</span>
+        </li>`,
+      )
+      .join('');
+    ventas.innerHTML = `
+      <p>Del ${e(fechaCorta(r.desde))} al ${e(fechaCorta(r.hasta))}: <strong>${e(soles(r.total_ventas))}</strong> en ${r.total_pedidos} ${r.total_pedidos === 1 ? 'pedido' : 'pedidos'}.</p>
+      <ul class="barras" aria-hidden="true">${barras}</ul>
+      ${htmlTabla(
+        [{ titulo: 'Periodo' }, { titulo: 'Pedidos', numerica: true }, { titulo: 'Ventas', numerica: true }, { titulo: 'Descuentos', numerica: true }],
+        r.items.map((i) => [fechaCorta(i.periodo), String(i.pedidos), soles(i.ventas), soles(i.descuentos)]),
+      )}`;
+  }
+
+  function pintarTop(r: ReporteTop) {
+    top.innerHTML = r.items.length
+      ? htmlTabla(
+          [{ titulo: '#' }, { titulo: 'Producto' }, { titulo: 'Cantidad vendida', numerica: true }, { titulo: 'Pedidos', numerica: true }, { titulo: 'Importe', numerica: true }],
+          r.items.map((i, n) => [
+            String(n + 1),
+            { html: `<a href="/admin/producto?id=${i.id_producto}">${e(i.codigo)}</a> ${e(i.nombre)}` },
+            cantidad(i.cantidad_base, i.unidad_base),
+            String(i.pedidos),
+            soles(i.importe),
+          ]),
+        )
+      : '<p class="estado-vacio">No hay ventas en el periodo.</p>';
+  }
+
+  async function cargar() {
+    const desde = campo('desde').value;
+    const hasta = campo('hasta').value;
+    const agrupar = campo('agrupar').value;
+    escribirParams({ desde, hasta, agrupar: agrupar === 'dia' ? '' : agrupar });
+    ventas.setAttribute('aria-busy', 'true');
+    top.setAttribute('aria-busy', 'true');
+    ventas.innerHTML = top.innerHTML = '<p class="estado-carga">Cargando…</p>';
+    const [rv, rt] = await Promise.allSettled([
+      api.get<ReporteVentas>(`/admin/reportes/ventas${queryString({ desde, hasta, agrupar })}`),
+      api.get<ReporteTop>(`/admin/reportes/top-productos${queryString({ desde, hasta, limite: 10 })}`),
+    ]);
+    const error = (r: PromiseRejectedResult) => `<p class="estado-error">${e(mensajeDeError(r.reason))}</p>`;
+    if (rv.status === 'fulfilled') pintarVentas(rv.value);
+    else ventas.innerHTML = error(rv);
+    if (rt.status === 'fulfilled') pintarTop(rt.value);
+    else top.innerHTML = error(rt);
+    ventas.setAttribute('aria-busy', 'false');
+    top.setAttribute('aria-busy', 'false');
+  }
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(boton, cargar);
+  });
+
+  alAdminListo(() => {
+    const p = leerParams();
+    campo('desde').value = p.desde ?? '';
+    campo('hasta').value = p.hasta ?? '';
+    campo('agrupar').value = p.agrupar === 'mes' ? 'mes' : 'dia';
+    void cargar();
+  });
+</script>

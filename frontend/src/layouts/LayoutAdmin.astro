@@ -1,0 +1,119 @@
+---
+import Modal from '@/components/Modal.astro';
+import { NOMBRE } from '@/lib/negocio';
+import '@/styles/global.css';
+import '@/styles/componentes.css';
+import '@/styles/admin.css';
+
+interface Props {
+  titulo: string;
+  /** true solo para el login: sin sidebar ni verificación de sesión. */
+  publica?: boolean;
+}
+
+const { titulo, publica = false } = Astro.props;
+const ruta = Astro.url.pathname.replace(/\/$/, '') || '/admin';
+
+const enlaces = [
+  { href: '/admin/', texto: 'Dashboard', activo: ['/admin'] },
+  { href: '/admin/pedidos', texto: 'Pedidos', activo: ['/admin/pedidos', '/admin/pedido'] },
+  { href: '/admin/productos', texto: 'Productos', activo: ['/admin/productos', '/admin/producto'] },
+  { href: '/admin/categorias', texto: 'Categorías', activo: ['/admin/categorias'] },
+  { href: '/admin/inventario', texto: 'Inventario', activo: ['/admin/inventario'] },
+  { href: '/admin/clientes', texto: 'Clientes', activo: ['/admin/clientes'] },
+  { href: '/admin/reportes', texto: 'Reportes', activo: ['/admin/reportes'] },
+];
+---
+
+<!doctype html>
+<html lang="es-PE">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>{`${titulo} | Panel ${NOMBRE}`}</title>
+  </head>
+  <body class={publica ? 'admin admin--publica' : 'admin'}>
+    {
+      publica ? (
+        <main class="admin__login">
+          <slot />
+        </main>
+      ) : (
+        <>
+          <header class="admin__barra">
+            <button type="button" class="admin__hamburguesa" id="boton-menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-admin">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 6h18M3 12h18M3 18h18" />
+              </svg>
+            </button>
+            <strong class="admin__marca">{NOMBRE}</strong>
+            <span class="admin__usuario">
+              <span id="admin-nombre" class="admin__nombre"></span>
+              <button type="button" class="boton boton--secundario admin__salir" id="boton-salir" hidden>Cerrar sesión</button>
+            </span>
+          </header>
+          <div class="admin__cuerpo">
+            <nav class="admin__menu" id="menu-admin" aria-label="Panel de administración">
+              <ul>
+                {enlaces.map((e) => (
+                  <li>
+                    <a href={e.href} aria-current={e.activo.includes(ruta) ? 'page' : undefined}>
+                      {e.texto}
+                    </a>
+                  </li>
+                ))}
+                <li>
+                  <a href="/" class="admin__ver-tienda">Ver tienda</a>
+                </li>
+              </ul>
+            </nav>
+            <main class="admin__principal" id="principal-admin" hidden>
+              <h1 class="admin__titulo">{titulo}</h1>
+              <slot />
+            </main>
+            <p class="estado-carga admin__verificando" id="verificando">Verificando sesión…</p>
+          </div>
+        </>
+      )
+    }
+    <Modal />
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </body>
+</html>
+
+{
+  !publica && (
+    <script>
+      import { cerrarSesion, exigirAdmin } from '@/lib/auth';
+      import { mensajeDeError } from '@/lib/api';
+
+      const menu = document.getElementById('menu-admin')!;
+      const botonMenu = document.getElementById('boton-menu')!;
+      botonMenu.addEventListener('click', () => {
+        const abierto = menu.classList.toggle('admin__menu--abierto');
+        botonMenu.setAttribute('aria-expanded', String(abierto));
+      });
+
+      document.getElementById('boton-salir')!.addEventListener('click', () => void cerrarSesion());
+
+      exigirAdmin()
+        .then((admin) => {
+          document.getElementById('admin-nombre')!.textContent = admin.nombre;
+          document.getElementById('boton-salir')!.hidden = false;
+          document.getElementById('verificando')!.remove();
+          document.getElementById('principal-admin')!.hidden = false;
+          document.documentElement.dataset.adminListo = '1';
+          document.dispatchEvent(new CustomEvent('admin:listo'));
+        })
+        .catch((error: unknown) => {
+          // Servidor caído u otro error distinto de 401: no mostrar datos.
+          const caja = document.getElementById('verificando')!;
+          caja.className = 'estado-error admin__verificando';
+          caja.textContent = mensajeDeError(error);
+        });
+    </script>
+  )
+}

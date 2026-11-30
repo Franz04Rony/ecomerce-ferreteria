@@ -1,0 +1,297 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Categorías">
+  <div id="resultados" aria-live="polite" aria-busy="true">
+    <p class="estado-carga">Cargando categorías…</p>
+  </div>
+
+  <form id="form-cat" class="panel" novalidate style="margin-top: 1rem;" hidden>
+    <h2 class="panel__titulo" id="titulo-form-cat">Nueva categoría</h2>
+    <div class="campo">
+      <label for="cat_nombre">Nombre</label>
+      <input id="cat_nombre" name="cat_nombre" type="text" maxlength="80" required />
+      <p class="campo__error" id="error-cat_nombre" role="alert"></p>
+    </div>
+    <div class="campo">
+      <label for="cat_descripcion">Descripción</label>
+      <textarea id="cat_descripcion" name="cat_descripcion" maxlength="2000"></textarea>
+      <p class="campo__error" id="error-cat_descripcion" role="alert"></p>
+    </div>
+    <div class="campo campo--check">
+      <input id="cat_activo" name="cat_activo" type="checkbox" checked />
+      <label for="cat_activo">Activa (visible en la tienda)</label>
+    </div>
+    <div class="acciones-fila">
+      <button class="boton boton--primario" type="submit" id="boton-cat">Guardar categoría</button>
+      <button class="boton boton--secundario" type="button" id="cancelar-cat">Cancelar</button>
+    </div>
+  </form>
+
+  <section id="panel-atributos" class="panel" style="margin-top: 1rem;" hidden>
+    <h2 class="panel__titulo" id="titulo-atributos"></h2>
+    <p class="texto-suave">Los atributos definen la ficha técnica de los productos y los filtros por medida del catálogo.</p>
+    <div id="tabla-atributos"></div>
+
+    <form id="form-attr" novalidate style="margin-top: 1rem;">
+      <h3 id="titulo-form-attr" style="margin: 0 0 0.5rem; font-size: 1rem;">Nuevo atributo</h3>
+      <div class="formulario-fila">
+        <div class="campo">
+          <label for="at_nombre">Nombre</label>
+          <input id="at_nombre" name="at_nombre" type="text" maxlength="50" required placeholder="Ancho" />
+          <p class="campo__error" id="error-at_nombre" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="at_unidad">Unidad</label>
+          <input id="at_unidad" name="at_unidad" type="text" maxlength="10" required placeholder="mm" />
+          <p class="campo__error" id="error-at_unidad" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="at_orden">Orden</label>
+          <input id="at_orden" name="at_orden" type="number" min="0" step="1" value="0" />
+          <p class="campo__error" id="error-at_orden" role="alert"></p>
+        </div>
+        <div class="campo campo--check">
+          <input id="at_filtrable" name="at_filtrable" type="checkbox" checked />
+          <label for="at_filtrable">Usar como filtro en el catálogo</label>
+        </div>
+      </div>
+      <div class="acciones-fila">
+        <button class="boton boton--primario" type="submit" id="boton-attr">Agregar atributo</button>
+        <button class="boton boton--secundario" type="button" id="cancelar-attr" hidden>Cancelar edición</button>
+      </div>
+    </form>
+  </section>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { htmlTabla, manejarError, manejarErrorConPrefijo, numeroONulo } from '@/lib/adminUi';
+  import { toast } from '@/lib/aviso';
+  import { conEnvio, limpiarErrores } from '@/lib/formularios';
+  import { escaparHtml as e } from '@/lib/formato';
+  import { confirmar } from '@/lib/modal';
+  import type { CategoriaAdmin, ListaItems } from '@/lib/tipos';
+
+  const resultados = document.getElementById('resultados')!;
+  const formCat = document.getElementById('form-cat') as HTMLFormElement;
+  const formAttr = document.getElementById('form-attr') as HTMLFormElement;
+  const panelAttr = document.getElementById('panel-atributos')!;
+  const botonCat = document.getElementById('boton-cat') as HTMLButtonElement;
+  const botonAttr = document.getElementById('boton-attr') as HTMLButtonElement;
+  const cancelarAttr = document.getElementById('cancelar-attr') as HTMLButtonElement;
+
+  let categorias: CategoriaAdmin[] = [];
+  let catEditando: number | null | 'nueva' = null; // formulario de categoría
+  let catAtributos: number | null = null; // categoría con panel de atributos abierto
+  let attrEditando: number | null = null;
+
+  const cc = (n: string) => formCat.elements.namedItem(n) as HTMLInputElement;
+  const ca = (n: string) => formAttr.elements.namedItem(n) as HTMLInputElement;
+
+  function pintarLista() {
+    resultados.innerHTML = `<div class="barra-herramientas"><button type="button" class="boton boton--primario" data-nueva-cat>Nueva categoría</button></div>${
+      categorias.length === 0
+        ? '<p class="estado-vacio">Aún no hay categorías.</p>'
+        : htmlTabla(
+            [
+              { titulo: 'Nombre' },
+              { titulo: 'Productos', numerica: true },
+              { titulo: 'Atributos', numerica: true },
+              { titulo: 'Estado' },
+              { titulo: 'Acciones' },
+            ],
+            categorias.map((c) => [
+              c.nombre,
+              String(c.total_productos),
+              String(c.atributos.length),
+              { html: c.activo ? '<span class="badge badge--exito">Activa</span>' : '<span class="badge badge--gris">Inactiva</span>' },
+              {
+                html: `<div class="acciones-fila">
+                  <button type="button" class="boton boton--secundario boton--chico" data-editar-cat="${c.id_categoria}">Editar</button>
+                  <button type="button" class="boton boton--secundario boton--chico" data-ver-attr="${c.id_categoria}">Atributos</button>
+                  ${c.activo ? `<button type="button" class="boton boton--secundario boton--chico" data-desactivar-cat="${c.id_categoria}">Desactivar</button>` : ''}
+                </div>`,
+              },
+            ]),
+          )
+    }`;
+  }
+
+  function pintarAtributos() {
+    const cat = categorias.find((c) => c.id_categoria === catAtributos);
+    panelAttr.hidden = !cat;
+    if (!cat) return;
+    document.getElementById('titulo-atributos')!.textContent = `Atributos de ${cat.nombre}`;
+    const cont = document.getElementById('tabla-atributos')!;
+    cont.innerHTML =
+      cat.atributos.length === 0
+        ? '<p class="estado-vacio">Esta categoría aún no tiene atributos.</p>'
+        : htmlTabla(
+            [{ titulo: 'Nombre' }, { titulo: 'Unidad' }, { titulo: 'Filtro' }, { titulo: 'Orden', numerica: true }, { titulo: 'Acciones' }],
+            cat.atributos.map((a) => [
+              a.nombre,
+              a.unidad,
+              a.filtrable ? 'Sí' : 'No',
+              String(a.orden),
+              {
+                html: `<div class="acciones-fila">
+                  <button type="button" class="boton boton--secundario boton--chico" data-editar-attr="${a.id_atributo}">Editar</button>
+                  <button type="button" class="boton boton--secundario boton--chico" data-borrar-attr="${a.id_atributo}">Eliminar</button>
+                </div>`,
+              },
+            ]),
+          );
+  }
+
+  async function cargar() {
+    try {
+      categorias = (await api.get<ListaItems<CategoriaAdmin>>('/admin/categorias')).items;
+      pintarLista();
+      pintarAtributos();
+    } catch (error) {
+      resultados.innerHTML = `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+    } finally {
+      resultados.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  // ---------- Categoría ----------
+  function abrirFormCat(id: number | 'nueva') {
+    catEditando = id;
+    limpiarErrores(formCat);
+    const c = id === 'nueva' ? null : categorias.find((x) => x.id_categoria === id);
+    cc('cat_nombre').value = c?.nombre ?? '';
+    cc('cat_descripcion').value = c?.descripcion ?? '';
+    cc('cat_activo').checked = c ? c.activo : true;
+    document.getElementById('titulo-form-cat')!.textContent = c ? `Editar: ${c.nombre}` : 'Nueva categoría';
+    formCat.hidden = false;
+    cc('cat_nombre').focus();
+  }
+
+  document.getElementById('cancelar-cat')!.addEventListener('click', () => {
+    formCat.hidden = true;
+    catEditando = null;
+  });
+
+  formCat.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(botonCat, async () => {
+      limpiarErrores(formCat);
+      const cuerpo = {
+        nombre: cc('cat_nombre').value.trim(),
+        descripcion: cc('cat_descripcion').value.trim() || null,
+        activo: cc('cat_activo').checked,
+      };
+      try {
+        if (catEditando === 'nueva') await api.post('/admin/categorias', cuerpo);
+        else await api.put(`/admin/categorias/${catEditando}`, cuerpo);
+        toast('Categoría guardada.', 'exito');
+        formCat.hidden = true;
+        catEditando = null;
+        await cargar();
+      } catch (error) {
+        manejarErrorConPrefijo(error, formCat, 'cat_');
+      }
+    });
+  });
+
+  // ---------- Atributo ----------
+  function resetFormAttr() {
+    attrEditando = null;
+    formAttr.reset();
+    limpiarErrores(formAttr);
+    document.getElementById('titulo-form-attr')!.textContent = 'Nuevo atributo';
+    botonAttr.textContent = 'Agregar atributo';
+    cancelarAttr.hidden = true;
+  }
+  cancelarAttr.addEventListener('click', resetFormAttr);
+
+  formAttr.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(botonAttr, async () => {
+      limpiarErrores(formAttr);
+      const cuerpo = {
+        nombre: ca('at_nombre').value.trim(),
+        unidad: ca('at_unidad').value.trim(),
+        filtrable: ca('at_filtrable').checked,
+        orden: numeroONulo(ca('at_orden').value) ?? 0,
+      };
+      try {
+        if (attrEditando === null) await api.post('/admin/atributos', { ...cuerpo, id_categoria: catAtributos });
+        else await api.put(`/admin/atributos/${attrEditando}`, cuerpo);
+        toast('Atributo guardado.', 'exito');
+        resetFormAttr();
+        await cargar();
+      } catch (error) {
+        manejarErrorConPrefijo(error, formAttr, 'at_');
+      }
+    });
+  });
+
+  // ---------- Clics de las tablas ----------
+  document.addEventListener('click', async (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b || b.disabled) return;
+
+    if (b.hasAttribute('data-nueva-cat')) {
+      abrirFormCat('nueva');
+    } else if (b.hasAttribute('data-editar-cat')) {
+      abrirFormCat(Number(b.dataset.editarCat));
+    } else if (b.hasAttribute('data-ver-attr')) {
+      catAtributos = Number(b.dataset.verAttr);
+      resetFormAttr();
+      pintarAtributos();
+      panelAttr.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (b.hasAttribute('data-desactivar-cat')) {
+      const c = categorias.find((x) => x.id_categoria === Number(b.dataset.desactivarCat));
+      if (!c || !(await confirmar(`¿Desactivar la categoría "${c.nombre}"? Dejará de verse en la tienda.`, 'Desactivar'))) return;
+      b.disabled = true;
+      try {
+        await api.delete(`/admin/categorias/${c.id_categoria}`);
+        toast('Categoría desactivada.', 'exito');
+        await cargar();
+      } catch (error) {
+        b.disabled = false;
+        manejarError(error); // 409: tiene productos activos
+      }
+    } else if (b.hasAttribute('data-editar-attr')) {
+      const cat = categorias.find((x) => x.id_categoria === catAtributos);
+      const a = cat?.atributos.find((x) => x.id_atributo === Number(b.dataset.editarAttr));
+      if (!a) return;
+      attrEditando = a.id_atributo;
+      limpiarErrores(formAttr);
+      ca('at_nombre').value = a.nombre;
+      ca('at_unidad').value = a.unidad;
+      ca('at_orden').value = String(a.orden);
+      ca('at_filtrable').checked = a.filtrable;
+      document.getElementById('titulo-form-attr')!.textContent = `Editar: ${a.nombre}`;
+      botonAttr.textContent = 'Guardar cambios';
+      cancelarAttr.hidden = false;
+      ca('at_nombre').focus();
+    } else if (b.hasAttribute('data-borrar-attr')) {
+      const cat = categorias.find((x) => x.id_categoria === catAtributos);
+      const a = cat?.atributos.find((x) => x.id_atributo === Number(b.dataset.borrarAttr));
+      if (!a) return;
+      const ok = await confirmar(
+        `Se eliminará el atributo "${a.nombre}" y se borrarán los valores de este atributo en TODOS los productos que lo tengan. Esta acción no se puede deshacer.`,
+        'Eliminar atributo',
+      );
+      if (!ok) return;
+      b.disabled = true;
+      try {
+        await api.delete(`/admin/atributos/${a.id_atributo}`);
+        toast('Atributo eliminado.', 'exito');
+        if (attrEditando === a.id_atributo) resetFormAttr();
+        await cargar();
+      } catch (error) {
+        b.disabled = false;
+        manejarError(error);
+      }
+    }
+  });
+
+  alAdminListo(() => void cargar());
+</script>

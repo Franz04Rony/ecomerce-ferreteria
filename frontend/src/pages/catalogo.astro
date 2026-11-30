@@ -1,0 +1,272 @@
+---
+import LayoutBase from '@/layouts/LayoutBase.astro';
+---
+
+<LayoutBase titulo="Catálogo" descripcion="Catálogo de perfiles, planchas, vigas y accesorios con filtros por medidas.">
+  <div class="contenedor catalogo">
+    <h1>Catálogo</h1>
+
+    <div class="catalogo__capa">
+      <aside class="catalogo__filtros">
+        <details id="panel-filtros">
+          <summary class="boton boton--secundario">Filtros</summary>
+          <form id="form-filtros" class="panel" novalidate>
+            <div class="campo">
+              <label for="f-q">Buscar por nombre o código</label>
+              <input id="f-q" name="q" type="search" maxlength="100" />
+            </div>
+            <div class="campo">
+              <label for="f-categoria">Categoría</label>
+              <select id="f-categoria" name="categoria">
+                <option value="">Todas</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="f-orden">Ordenar por</label>
+              <select id="f-orden" name="orden">
+                <option value="nombre">Nombre</option>
+                <option value="precio_asc">Precio: menor a mayor</option>
+                <option value="precio_desc">Precio: mayor a menor</option>
+                <option value="recientes">Más recientes</option>
+              </select>
+            </div>
+            <div id="filtros-medidas"></div>
+            <div class="catalogo__acciones">
+              <button class="boton boton--primario" type="submit">Aplicar filtros</button>
+              <button class="boton boton--secundario" type="button" id="limpiar-filtros">Limpiar</button>
+            </div>
+          </form>
+        </details>
+      </aside>
+
+      <section class="catalogo__resultados" aria-label="Resultados">
+        <p id="resumen" class="texto-suave" aria-live="polite"></p>
+        <div id="resultados" aria-live="polite" aria-busy="true">
+          <p class="estado-carga">Cargando productos…</p>
+        </div>
+        <div id="paginacion"></div>
+      </section>
+    </div>
+  </div>
+</LayoutBase>
+
+<script>
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escaparHtml } from '@/lib/formato';
+  import { htmlPaginacion, htmlTarjetaProducto } from '@/lib/plantillas';
+  import type { Categoria, ListaItems, Paginado, ProductoResumen } from '@/lib/tipos';
+
+  const POR_PAGINA = 12;
+
+  const form = document.getElementById('form-filtros') as HTMLFormElement;
+  const panelFiltros = document.getElementById('panel-filtros') as HTMLDetailsElement;
+  const selCategoria = document.getElementById('f-categoria') as HTMLSelectElement;
+  const contMedidas = document.getElementById('filtros-medidas')!;
+  const contResultados = document.getElementById('resultados')!;
+  const contPaginacion = document.getElementById('paginacion')!;
+  const resumen = document.getElementById('resumen')!;
+
+  let categorias: Categoria[] = [];
+  let ultimaSolicitud = 0;
+
+  // En escritorio el panel de filtros va siempre abierto (barra lateral).
+  const escritorio = window.matchMedia('(min-width: 900px)');
+  const ajustarPanel = () => {
+    if (escritorio.matches) panelFiltros.open = true;
+  };
+  ajustarPanel();
+  escritorio.addEventListener('change', ajustarPanel);
+
+  /** Parámetros que entiende la página, tomados de la URL. */
+  function leerFiltrosDeUrl(): URLSearchParams {
+    const origen = new URLSearchParams(location.search);
+    const salida = new URLSearchParams();
+    for (const [clave, valor] of origen) {
+      if (!valor) continue;
+      if (['q', 'categoria', 'orden', 'pagina'].includes(clave) || /^attr_\d+_(min|max)$/.test(clave)) {
+        salida.set(clave, valor);
+      }
+    }
+    return salida;
+  }
+
+  function categoriaElegida(slug: string): Categoria | undefined {
+    return categorias.find((c) => c.slug === slug);
+  }
+
+  function pintarMedidas(slug: string, params: URLSearchParams) {
+    const cat = categoriaElegida(slug);
+    const filtrables = cat ? cat.atributos.filter((a) => a.filtrable) : [];
+    if (filtrables.length === 0) {
+      contMedidas.innerHTML = '';
+      return;
+    }
+    contMedidas.innerHTML =
+      `<fieldset class="medidas"><legend>Medidas</legend>` +
+      filtrables
+        .map((a) => {
+          const unidad = a.unidad ? ` (${escaparHtml(a.unidad)})` : '';
+          const rango =
+            a.valor_min !== null && a.valor_max !== null ? `${a.valor_min}–${a.valor_max}` : '';
+          const ph = (txt: string) => (rango ? `${txt}: ${escaparHtml(rango)}` : txt);
+          return `<div class="campo">
+            <span class="campo__etiqueta">${escaparHtml(a.nombre)}${unidad}</span>
+            <div class="medidas__rango">
+              <label class="visualmente-oculto" for="f-attr-${a.id_atributo}-min">${escaparHtml(a.nombre)} mínimo</label>
+              <input id="f-attr-${a.id_atributo}-min" name="attr_${a.id_atributo}_min" type="number" step="any" inputmode="decimal" placeholder="${ph('Mín.')}" value="${escaparHtml(params.get(`attr_${a.id_atributo}_min`) ?? '')}" />
+              <label class="visualmente-oculto" for="f-attr-${a.id_atributo}-max">${escaparHtml(a.nombre)} máximo</label>
+              <input id="f-attr-${a.id_atributo}-max" name="attr_${a.id_atributo}_max" type="number" step="any" inputmode="decimal" placeholder="${ph('Máx.')}" value="${escaparHtml(params.get(`attr_${a.id_atributo}_max`) ?? '')}" />
+            </div>
+          </div>`;
+        })
+        .join('') +
+      `</fieldset>`;
+  }
+
+  function pintarFormulario(params: URLSearchParams) {
+    (form.elements.namedItem('q') as HTMLInputElement).value = params.get('q') ?? '';
+    (form.elements.namedItem('orden') as HTMLSelectElement).value = params.get('orden') ?? 'nombre';
+    // Si la categoría de la URL no existe en la lista, se añade como opción para no perderla.
+    const slug = params.get('categoria') ?? '';
+    if (slug && ![...selCategoria.options].some((o) => o.value === slug)) {
+      selCategoria.append(new Option(slug, slug));
+    }
+    selCategoria.value = slug;
+    pintarMedidas(slug, params);
+  }
+
+  /** Construye parámetros desde el formulario (los vacíos se omiten). */
+  function leerFormulario(): URLSearchParams {
+    const params = new URLSearchParams();
+    for (const [clave, valor] of new FormData(form)) {
+      if (typeof valor === 'string' && valor.trim() !== '') params.set(clave, valor.trim());
+    }
+    if (params.get('orden') === 'nombre') params.delete('orden');
+    return params;
+  }
+
+  async function cargar() {
+    const params = leerFiltrosDeUrl();
+    const pagina = Math.max(1, Number.parseInt(params.get('pagina') ?? '1', 10) || 1);
+    const consulta = new URLSearchParams(params);
+    consulta.set('pagina', String(pagina));
+    consulta.set('por_pagina', String(POR_PAGINA));
+
+    const id = ++ultimaSolicitud;
+    contResultados.setAttribute('aria-busy', 'true');
+    contResultados.innerHTML = '<p class="estado-carga">Cargando productos…</p>';
+    contPaginacion.innerHTML = '';
+    resumen.textContent = '';
+
+    try {
+      const datos = await api.get<Paginado<ProductoResumen>>(`/productos?${consulta.toString()}`);
+      if (id !== ultimaSolicitud) return;
+      resumen.textContent = `${datos.total} ${datos.total === 1 ? 'producto' : 'productos'}`;
+      contResultados.innerHTML =
+        datos.items.length === 0
+          ? '<p class="estado-vacio">No encontramos productos con esos filtros. Prueba con otros criterios.</p>'
+          : `<ul class="grilla-productos grilla-productos--3">${datos.items.map(htmlTarjetaProducto).join('')}</ul>`;
+      contPaginacion.innerHTML = htmlPaginacion(datos.pagina, datos.total, datos.por_pagina);
+    } catch (error) {
+      if (id !== ultimaSolicitud) return;
+      contResultados.innerHTML = `<p class="estado-error" role="alert">No se pudieron cargar los productos: ${escaparHtml(mensajeDeError(error))}</p>`;
+    } finally {
+      if (id === ultimaSolicitud) contResultados.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  function navegar(params: URLSearchParams) {
+    const consulta = params.toString();
+    history.pushState(null, '', consulta ? `?${consulta}` : location.pathname);
+    cargar();
+  }
+
+  async function iniciar() {
+    // Las categorías llenan el selector y los filtros de medida; si fallan, el catálogo sigue funcionando.
+    const cargaCategorias = api
+      .get<ListaItems<Categoria>>('/categorias')
+      .then((r) => {
+        categorias = r.items;
+        for (const c of categorias) selCategoria.append(new Option(c.nombre, c.slug));
+      })
+      .catch(() => {
+        categorias = [];
+      });
+    await cargaCategorias;
+    pintarFormulario(leerFiltrosDeUrl());
+    await cargar();
+  }
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    navegar(leerFormulario());
+  });
+
+  selCategoria.addEventListener('change', () => {
+    // Cambiar de categoría descarta las medidas de la anterior.
+    const base = leerFormulario();
+    for (const clave of [...base.keys()]) if (clave.startsWith('attr_')) base.delete(clave);
+    pintarMedidas(selCategoria.value, new URLSearchParams());
+    navegar(base);
+  });
+
+  document.getElementById('f-orden')!.addEventListener('change', () => navegar(leerFormulario()));
+
+  document.getElementById('limpiar-filtros')!.addEventListener('click', () => {
+    pintarFormulario(new URLSearchParams());
+    navegar(new URLSearchParams());
+  });
+
+  contPaginacion.addEventListener('click', (ev) => {
+    const boton = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-pagina]');
+    if (!boton || boton.disabled) return;
+    const params = leerFiltrosDeUrl();
+    params.set('pagina', boton.dataset.pagina ?? '1');
+    navegar(params);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  window.addEventListener('popstate', () => {
+    pintarFormulario(leerFiltrosDeUrl());
+    cargar();
+  });
+
+  void iniciar();
+</script>
+
+<style>
+  .catalogo {
+    padding-block: 1.5rem;
+  }
+
+  .catalogo h1 {
+    margin-top: 0;
+  }
+
+  .catalogo__capa {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .catalogo__filtros summary {
+    margin-bottom: 0.75rem;
+    list-style: none;
+  }
+
+  .catalogo__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  @media (min-width: 900px) {
+    .catalogo__capa {
+      grid-template-columns: 260px minmax(0, 1fr);
+      align-items: start;
+    }
+
+    .catalogo__filtros summary {
+      display: none;
+    }
+  }
+</style>

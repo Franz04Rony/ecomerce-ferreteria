@@ -1,0 +1,46 @@
+---
+import { DIRECCION, HORARIO, TELEFONO, enlaceWhatsApp } from '@/lib/negocio';
+
+interface Props {
+  nombreNegocio: string;
+}
+
+const { nombreNegocio } = Astro.props;
+const anio = new Date().getFullYear();
+---
+
+<footer class="footer">
+  <div class="contenedor">
+    <p><strong>{nombreNegocio}</strong></p>
+    <p>{DIRECCION}</p>
+    <p>{HORARIO}</p>
+    <p>
+      Tel. {TELEFONO} ·
+      <a href={enlaceWhatsApp()} target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp</a>
+    </p>
+    <p><a href="/seguimiento">Consultar mi pedido</a></p>
+    <p class="footer__copy">© {anio} {nombreNegocio}</p>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: 3rem;
+    padding-block: 1.5rem;
+    background: var(--color-primario-oscuro);
+    color: #dfe4ea;
+    font-size: 0.9rem;
+  }
+
+  .footer p {
+    margin: 0.25rem 0;
+  }
+
+  .footer a {
+    color: #fff;
+  }
+
+  .footer__copy {
+    color: #aab3bf;
+  }
+</style>

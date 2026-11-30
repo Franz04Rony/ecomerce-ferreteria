@@ -1,0 +1,267 @@
+---
+import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
+---
+
+<LayoutAdmin titulo="Inventario">
+  <section class="panel" aria-labelledby="titulo-mov">
+    <h2 class="panel__titulo" id="titulo-mov">Registrar movimiento</h2>
+    <form id="form-mov" novalidate>
+      <div class="campo">
+        <label for="buscar-producto">Producto</label>
+        <input id="buscar-producto" type="search" autocomplete="off" maxlength="100" placeholder="Busca por nombre o código" />
+        <ul id="sugerencias" class="sugerencias" hidden></ul>
+        <p class="campo__error" id="error-id_producto" role="alert"></p>
+      </div>
+      <p id="producto-elegido" class="aviso-stock" hidden></p>
+
+      <fieldset class="opciones-radio">
+        <legend>Tipo</legend>
+        <label><input type="radio" name="tipo" value="entrada" checked /> Entrada (compra)</label>
+        <label><input type="radio" name="tipo" value="salida" /> Salida (merma, uso interno)</label>
+        <label><input type="radio" name="tipo" value="ajuste" /> Ajuste (stock contado)</label>
+      </fieldset>
+      <p class="campo__ayuda" id="ayuda-tipo"></p>
+      <p class="campo__error" id="error-tipo" role="alert"></p>
+
+      <div class="formulario-fila">
+        <div class="campo">
+          <label for="cantidad" id="etiqueta-cantidad">Cantidad</label>
+          <input id="cantidad" name="cantidad" type="number" min="0" step="0.001" inputmode="decimal" required />
+          <p class="campo__error" id="error-cantidad" role="alert"></p>
+        </div>
+        <div class="campo">
+          <label for="motivo">Motivo</label>
+          <input id="motivo" name="motivo" type="text" minlength="3" maxlength="150" required />
+          <p class="campo__error" id="error-motivo" role="alert"></p>
+        </div>
+      </div>
+      <button class="boton boton--primario" type="submit" id="boton-mov">Registrar movimiento</button>
+    </form>
+  </section>
+
+  <h2 class="panel__titulo" style="margin-top: 1.5rem;">Historial</h2>
+  <form id="form-filtros" class="barra-herramientas" novalidate>
+    <div class="campo">
+      <label for="f-tipo">Tipo</label>
+      <select id="f-tipo" name="tipo">
+        <option value="">Todos</option>
+        <option value="entrada">Entradas</option>
+        <option value="salida">Salidas</option>
+        <option value="ajuste">Ajustes</option>
+      </select>
+    </div>
+    <p id="filtro-producto" class="texto-suave" hidden></p>
+    <button class="boton boton--secundario" type="submit">Filtrar</button>
+    <button class="boton boton--secundario" type="button" id="quitar-producto" hidden>Ver todos los productos</button>
+  </form>
+  <div id="resultados" aria-live="polite" aria-busy="true">
+    <p class="estado-carga">Cargando movimientos…</p>
+  </div>
+  <div id="paginacion"></div>
+</LayoutAdmin>
+
+<script>
+  import { alAdminListo } from '@/lib/auth';
+  import { api, mensajeDeError } from '@/lib/api';
+  import { escribirParams, htmlTabla, leerParams, manejarError, queryString } from '@/lib/adminUi';
+  import { toast } from '@/lib/aviso';
+  import { conEnvio, limpiarErrores } from '@/lib/formularios';
+  import { cantidad, escaparHtml as e, fecha } from '@/lib/formato';
+  import { htmlPaginacion } from '@/lib/plantillas';
+  import type { Movimiento, Paginado, ProductoResumen, TipoMovimiento } from '@/lib/tipos';
+
+  const POR_PAGINA = 30;
+  const form = document.getElementById('form-mov') as HTMLFormElement;
+  const formFiltros = document.getElementById('form-filtros') as HTMLFormElement;
+  const botonMov = document.getElementById('boton-mov') as HTMLButtonElement;
+  const buscar = document.getElementById('buscar-producto') as HTMLInputElement;
+  const sugerencias = document.getElementById('sugerencias')!;
+  const elegidoCaja = document.getElementById('producto-elegido')!;
+  const resultados = document.getElementById('resultados')!;
+  const paginacion = document.getElementById('paginacion')!;
+  const filtroProducto = document.getElementById('filtro-producto')!;
+  const quitarProducto = document.getElementById('quitar-producto') as HTMLButtonElement;
+
+  let elegido: ProductoResumen | null = null;
+  let sugeridos: ProductoResumen[] = [];
+  let idFiltro: number | null = null;
+  let pagina = 1;
+  let temporizador: number | undefined;
+
+  const AYUDAS: Record<TipoMovimiento, string> = {
+    entrada: 'Suma la cantidad al stock actual (compra a proveedor).',
+    salida: 'Resta la cantidad del stock (merma, uso interno). No puede dejar el stock negativo.',
+    ajuste: 'La cantidad es el stock REAL contado: el stock pasa a ser exactamente ese valor (puede ser 0).',
+  };
+  const ETIQUETA_TIPO: Record<TipoMovimiento, string> = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste' };
+
+  const tipoActual = () => (form.querySelector<HTMLInputElement>('input[name="tipo"]:checked')?.value ?? 'entrada') as TipoMovimiento;
+
+  function actualizarTipo() {
+    const t = tipoActual();
+    document.getElementById('ayuda-tipo')!.textContent = AYUDAS[t];
+    const unidad = elegido ? ` (en ${elegido.unidad_base === 'metro' ? 'metros' : elegido.unidad_base})` : '';
+    document.getElementById('etiqueta-cantidad')!.textContent = (t === 'ajuste' ? 'Stock contado' : 'Cantidad') + unidad;
+  }
+  form.querySelectorAll('input[name="tipo"]').forEach((r) => r.addEventListener('change', actualizarTipo));
+
+  function elegirProducto(p: ProductoResumen | null) {
+    elegido = p;
+    sugerencias.hidden = true;
+    elegidoCaja.hidden = !p;
+    if (p) {
+      elegidoCaja.textContent = `${p.codigo} · ${p.nombre} — stock actual: ${cantidad(p.stock, p.unidad_base)} (unidad base: ${p.unidad_base})`;
+      buscar.value = `${p.codigo} ${p.nombre}`;
+    }
+    actualizarTipo();
+  }
+
+  buscar.addEventListener('input', () => {
+    clearTimeout(temporizador);
+    const q = buscar.value.trim();
+    if (elegido) elegirProducto(null);
+    if (q.length < 2) {
+      sugerencias.hidden = true;
+      return;
+    }
+    temporizador = window.setTimeout(async () => {
+      try {
+        const r = await api.get<Paginado<ProductoResumen>>(`/admin/productos${queryString({ q, por_pagina: 10 })}`);
+        sugerencias.innerHTML = r.items.length
+          ? r.items
+              .map((p) => `<li><button type="button" data-id="${p.id_producto}">${e(p.codigo)} · ${e(p.nombre)}</button></li>`)
+              .join('')
+          : '<li class="estado-vacio">Sin resultados.</li>';
+        sugerencias.hidden = false;
+        sugeridos = r.items;
+      } catch (error) {
+        sugerencias.hidden = true;
+        toast(mensajeDeError(error), 'error');
+      }
+    }, 300);
+  });
+
+  sugerencias.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
+    if (!b) return;
+    const p = sugeridos.find((x) => x.id_producto === Number(b.dataset.id));
+    if (p) elegirProducto(p);
+  });
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void conEnvio(botonMov, async () => {
+      limpiarErrores(form);
+      if (!elegido) {
+        document.getElementById('error-id_producto')!.textContent = 'Elige un producto de la lista.';
+        buscar.focus();
+        return;
+      }
+      if (!form.reportValidity()) return;
+      const tipo = tipoActual();
+      try {
+        const r = await api.post<{ id_producto: number; tipo: string; stock_resultante: number }>('/admin/inventario/movimientos', {
+          id_producto: elegido.id_producto,
+          tipo,
+          cantidad: Number((form.elements.namedItem('cantidad') as HTMLInputElement).value),
+          motivo: (form.elements.namedItem('motivo') as HTMLInputElement).value.trim(),
+        });
+        toast(`Movimiento registrado. Stock resultante: ${cantidad(r.stock_resultante, elegido.unidad_base)}.`, 'exito');
+        elegido = { ...elegido, stock: r.stock_resultante };
+        elegirProducto(elegido);
+        (form.elements.namedItem('cantidad') as HTMLInputElement).value = '';
+        (form.elements.namedItem('motivo') as HTMLInputElement).value = '';
+        pagina = 1;
+        await cargar();
+      } catch (error) {
+        manejarError(error, form);
+      }
+    });
+  });
+
+  // ---------- Historial ----------
+  async function cargar() {
+    resultados.setAttribute('aria-busy', 'true');
+    resultados.innerHTML = '<p class="estado-carga">Cargando movimientos…</p>';
+    const tipo = (formFiltros.elements.namedItem('tipo') as HTMLSelectElement).value;
+    escribirParams({ id_producto: idFiltro, tipo, pagina: pagina > 1 ? pagina : '' });
+    filtroProducto.hidden = quitarProducto.hidden = idFiltro === null;
+    try {
+      const r = await api.get<Paginado<Movimiento>>(
+        `/admin/inventario/movimientos${queryString({ id_producto: idFiltro, tipo, pagina, por_pagina: POR_PAGINA })}`,
+      );
+      if (idFiltro !== null) {
+        const primero = r.items[0];
+        filtroProducto.textContent = primero ? `Producto: ${primero.codigo} · ${primero.producto}` : `Producto #${idFiltro}`;
+      }
+      if (r.items.length === 0) {
+        resultados.innerHTML = '<p class="estado-vacio">No hay movimientos con esos filtros.</p>';
+        paginacion.innerHTML = '';
+      } else {
+        resultados.innerHTML = htmlTabla(
+          [
+            { titulo: 'Fecha' },
+            { titulo: 'Producto' },
+            { titulo: 'Tipo' },
+            { titulo: 'Cantidad', numerica: true },
+            { titulo: 'Stock resultante', numerica: true },
+            { titulo: 'Motivo' },
+            { titulo: 'Usuario' },
+          ],
+          r.items.map((m) => [
+            fecha(m.fecha),
+            { html: `<a href="/admin/producto?id=${m.id_producto}">${e(m.codigo)}</a> ${e(m.producto)}` },
+            ETIQUETA_TIPO[m.tipo] ?? m.tipo,
+            cantidad(m.cantidad, m.unidad_base),
+            cantidad(m.stock_resultante, m.unidad_base),
+            {
+              html: `${e(m.motivo)}${m.id_pedido ? ` · <a href="/admin/pedido?id=${m.id_pedido}">${e(m.codigo_pedido ?? 'pedido')}</a>` : ''}`,
+            },
+            m.usuario,
+          ]),
+        );
+        paginacion.innerHTML = htmlPaginacion(r.pagina, r.total, r.por_pagina);
+      }
+    } catch (error) {
+      resultados.innerHTML = `<p class="estado-error">${e(mensajeDeError(error))}</p>`;
+      paginacion.innerHTML = '';
+    } finally {
+      resultados.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  formFiltros.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    pagina = 1;
+    void cargar();
+  });
+  quitarProducto.addEventListener('click', () => {
+    idFiltro = null;
+    pagina = 1;
+    void cargar();
+  });
+  paginacion.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-pagina]');
+    if (!b || b.disabled) return;
+    pagina = Number(b.dataset.pagina);
+    void cargar();
+  });
+
+  alAdminListo(() => {
+    actualizarTipo();
+    const p = leerParams();
+    idFiltro = /^\d+$/.test(p.id_producto ?? '') ? Number(p.id_producto) : null;
+    (formFiltros.elements.namedItem('tipo') as HTMLSelectElement).value = ['entrada', 'salida', 'ajuste'].includes(p.tipo ?? '') ? p.tipo! : '';
+    pagina = Math.max(1, Number(p.pagina) || 1);
+    void cargar();
+    // Si se llegó desde una alerta de stock, dejar el producto listo para el movimiento.
+    if (idFiltro !== null) {
+      api
+        .get<ProductoResumen & { id_producto: number }>(`/admin/productos/${idFiltro}`)
+        .then((prod) => elegirProducto(prod))
+        .catch(() => {
+          /* el filtro del historial sigue funcionando */
+        });
+    }
+  });
+</script>
